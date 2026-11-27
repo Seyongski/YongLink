@@ -14,76 +14,116 @@ internal sealed partial class MainWindow
     readonly ChatGptService chatGpt=new();
     ChatGptService.Profile? chatProfile;
     CancellationTokenSource? chatCancel;
-    readonly ComboBox chatProfiles=new();
     readonly TextBlock chatConnectionStatus=new();
-    readonly Button chatSignIn=new(),chatResume=new(),chatSignOut=new(),chatCancelLogin=new();
-    readonly Dictionary<string,ChatGptService.Profile> profileChoices=new();
+    readonly Button chatToggle=new();
     bool chatAuthBusy;
-    sealed record ProfileChoice(string Slot,string Name){public override string ToString()=>Name;}
-    FrameworkElement BuildChatGptConnection(){
-        var head=new DockPanel();head.Children.Add(ProviderLogo("chatgpt"));
-        head.Children.Add(Stack(Label("ChatGPT",17),Label("OpenAI · 공식 Sign in with ChatGPT · CLI 불필요",11,"muted")));
-        chatConnectionStatus.Text="미연결 · 구독 사용 동의 필요";chatConnectionStatus.Foreground=B("muted");chatConnectionStatus.TextWrapping=TextWrapping.Wrap;
-        StyleButton(chatSignIn,"새 ChatGPT 계정 로그인",true);chatSignIn.Click+=async(_,_)=>await ConnectChatGpt(true);
-        StyleButton(chatResume,"선택 계정 연결 / 재인증");chatResume.Click+=async(_,_)=>await ConnectChatGpt(false);
-        StyleButton(chatSignOut,"선택 계정 로그아웃");chatSignOut.Click+=async(_,_)=>await LogoutChatGpt();
-        StyleButton(chatCancelLogin,"로그인 취소");chatCancelLogin.Click+=(_,_)=>chatCancel?.Cancel();chatCancelLogin.Visibility=Visibility.Collapsed;
-        chatProfiles.SelectionChanged+=(_,_)=>UpdateChatButtons();
-        if(!testing)LoadChatProfiles();
-        return SoftCard(Stack(head,Label("브라우저에서 직접 인증 및 동의합니다. 일반 API 키로 전환하지 않습니다.",11,"muted"),chatProfiles,chatConnectionStatus,chatSignIn,chatResume,chatSignOut,chatCancelLogin));
+    string? savedChatSlot;
+    sealed record ProfileChoice(ChatGptService.Profile Profile){
+        public override string ToString()=>Profile.Label+" · "+ChatGptService.Slot(Profile)[5..13];
     }
-    void LoadChatProfiles(){
-        var selected=(chatProfiles.SelectedItem as ProfileChoice)?.Slot;profileChoices.Clear();
-        foreach(var p in chatGpt.Profiles())profileChoices[ChatGptService.Slot(p)]=p;
-        var items=profileChoices.Select(x=>new ProfileChoice(x.Key,x.Value.Label+" · "+x.Key[5..13])).ToList();
-        chatProfiles.ItemsSource=items;chatProfiles.SelectedItem=items.FirstOrDefault(x=>x.Slot==(chatProfile!=null?ChatGptService.Slot(chatProfile):selected))??items.FirstOrDefault();
+    FrameworkElement BuildChatGptConnection(){
+        var row=new DockPanel{LastChildFill=true};
+        StyleButton(chatToggle,"연결",true);
+        chatToggle.Click+=async(_,_)=>await ToggleChatGpt();
+        DockPanel.SetDock(chatToggle,Dock.Right);chatToggle.VerticalAlignment=VerticalAlignment.Center;row.Children.Add(chatToggle);
+        row.Children.Add(ProviderLogo("chatgpt"));
+        chatConnectionStatus.TextWrapping=TextWrapping.Wrap;chatConnectionStatus.FontSize=11;
+        row.Children.Add(Stack(Label("ChatGPT",17),Label("OpenAI · 공식 Sign in with ChatGPT · CLI 불필요",11,"muted"),chatConnectionStatus));
         UpdateChatButtons();
+        return SoftCard(row);
     }
     void UpdateChatButtons(){
-        bool ready=!working&&!refreshing&&!bridge.Running&&!detectingCli&&!chatAuthBusy;
-        chatSignIn.IsEnabled=ready;chatResume.IsEnabled=ready&&chatProfiles.SelectedItem!=null;chatSignOut.IsEnabled=ready&&chatProfiles.SelectedItem!=null;
-        chatProfiles.IsEnabled=ready;chatCancelLogin.Visibility=chatAuthBusy?Visibility.Visible:Visibility.Collapsed;
+        bool on=linked.Contains("chatgpt");
+        chatToggle.Content=chatAuthBusy?"로그인 취소":on?"연결 해제":"연결";
+        chatToggle.Background=B(on||chatAuthBusy?"background":"primary");
+        chatToggle.IsEnabled=chatAuthBusy||(!working&&!refreshing&&!bridge.Running&&!detectingCli);
+        chatConnectionStatus.Text=chatAuthBusy?"● 인증 진행 중":on?"● 연결됨":"미연결";
+        chatConnectionStatus.Foreground=B(chatAuthBusy?"warning":on?"success":"muted");
+        chatToggle.ToolTip=on&&chatProfile!=null?chatProfile.Label+" · "+catalogs.GetValueOrDefault("chatgpt",new()).Count+"개 모델":null;
     }
-    ChatGptService.Profile? Picked()=>chatProfiles.SelectedItem is ProfileChoice item?profileChoices.GetValueOrDefault(item.Slot):null;
-    async Task ConnectChatGpt(bool newAccount){
+    Window AccountDialog(IReadOnlyList<ChatGptService.Profile> profiles,Action<ChatGptService.Profile?> connect,Action<ChatGptService.Profile> logout){
+        var dialog=new Window{Title="ChatGPT 계정 선택",Owner=this,Width=460,SizeToContent=SizeToContent.Height,MaxHeight=SystemParameters.WorkArea.Height-50,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false,Background=B("background"),Foreground=B("text"),FontFamily=FontFamily,FontSize=13};
+        var list=new ComboBox{ItemsSource=profiles.Select(p=>new ProfileChoice(p)).ToList(),SelectedIndex=profiles.Count>0?0:-1,Margin=new Thickness(3,6,3,8)};
+        var resume=Btn("선택 계정으로 연결",()=>{if(list.SelectedItem is ProfileChoice item){connect(item.Profile);dialog.Close();}},true);
+        var revoke=Btn("선택 계정 로그아웃",()=>{if(list.SelectedItem is ProfileChoice item){logout(item.Profile);dialog.Close();}});
+        resume.IsEnabled=revoke.IsEnabled=profiles.Count>0;
+        list.SelectionChanged+=(_,_)=>resume.IsEnabled=revoke.IsEnabled=list.SelectedItem!=null;
+        var panel=Stack(Label("ChatGPT 연결",21),Label("저장된 계정으로 연결하거나 새 계정으로 로그인하세요.",12,"muted"));
+        if(profiles.Count>0){panel.Children.Add(Label("저장된 계정",12));panel.Children.Add(list);panel.Children.Add(resume);panel.Children.Add(revoke);}
+        else panel.Children.Add(Label("저장된 계정이 없습니다.",12,"muted"));
+        panel.Children.Add(new Border{Height=1,Background=B("border"),Margin=new Thickness(0,8,0,8)});
+        panel.Children.Add(Btn("새 ChatGPT 계정 로그인",()=>{connect(null);dialog.Close();},profiles.Count==0));
+        panel.Children.Add(Label("공식 브라우저에서 인증 및 동의합니다. API 키 과금으로 전환하지 않습니다.",11,"muted"));
+        var close=Btn("취소",()=>dialog.Close());close.IsCancel=true;panel.Children.Add(close);
+        dialog.Content=Card(Scroll(panel));return dialog;
+    }
+    async Task ToggleChatGpt(){
+        if(chatAuthBusy){chatCancel?.Cancel();return;}
+        if(working||refreshing||bridge.Running||detectingCli)return;
+        if(linked.Contains("chatgpt")){
+            DisconnectChatGpt();status.Text="ChatGPT 연결 해제 · 저장된 계정은 유지됩니다.";await History();return;
+        }
+        bool chosen=false;ChatGptService.Profile? selected=null,logout=null;
+        var dialog=AccountDialog(chatGpt.Profiles(),p=>{chosen=true;selected=p;},p=>logout=p);
+        dialog.ShowDialog();
+        if(logout!=null){await LogoutChatGpt(logout);return;}
+        if(chosen)await ConnectChatGpt(selected);
+    }
+    void DisconnectChatGpt(){
+        chatProfile=null;savedChatSlot=null;linked.Remove("chatgpt");accounts.Remove("chatgpt");catalogs.Remove("chatgpt");modelDrafts.Remove("chatgpt");
+        ClearReport();UpdateProviderSelection();quotaDirty=true;RenderQuotas();SaveSettings();SetBusy(false);
+    }
+    async Task RestoreChatGpt(bool restoreSingle=false){
+        if(testing)return;
+        var profiles=chatGpt.Profiles();
+        var selected=profiles.FirstOrDefault(p=>ChatGptService.Slot(p)==savedChatSlot&&p.Refresh!="");
+        if(selected==null&&restoreSingle&&profiles.Count(p=>p.Refresh!="")==1)selected=profiles.Single(p=>p.Refresh!="");
+        if(selected==null)return;
+        refreshing=true;SetBusy(false);
+        try{using var c=new CancellationTokenSource(TimeSpan.FromSeconds(40));var models=await chatGpt.Models(selected,c.Token);ActivateChatGpt(selected,models);}
+        catch(Exception){savedChatSlot=null;SaveSettings();status.Text="ChatGPT 저장 세션 재연결 필요";}
+        finally{refreshing=false;SetBusy(false);}
+    }
+    async Task ConnectChatGpt(ChatGptService.Profile? selected){
         if(working||refreshing||bridge.Running||chatAuthBusy)return;
-        var selected=newAccount?null:Picked();if(!newAccount&&selected==null)return;
-        if(MessageBox.Show(this,"OpenAI 공식 브라우저 로그인과 구독 사용 동의를 진행합니다.\n계정 모델 목록 조회 후 연결합니다. 일반 API 과금 전환 없음.","ChatGPT 연결",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        if(selected==null||selected.Refresh==""){
+            if(MessageBox.Show(this,"OpenAI 공식 브라우저 로그인과 구독 사용 동의를 진행합니다.\n일반 API 과금 전환 없음.","ChatGPT 연결",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        }
         chatAuthBusy=true;refreshing=true;SetBusy(false);
         using var c=new CancellationTokenSource(TimeSpan.FromMinutes(5));chatCancel=c;
         try{
             ChatGptService.Profile? p=null;
             if(selected!=null&&selected.Refresh!=""){
                 try{var available=await chatGpt.Models(selected,c.Token);ActivateChatGpt(selected,available);p=selected;}
-                catch(ChatGptService.SafeError){chatConnectionStatus.Text="저장 세션 재인증 필요";}
+                catch(ChatGptService.SafeError){status.Text="저장 세션 재인증 필요";}
             }
-            if(p==null){chatConnectionStatus.Text="공식 브라우저에서 로그인 및 동의하세요.";
+            if(p==null){status.Text="공식 브라우저에서 로그인 및 동의하세요.";
             p=await chatGpt.SignIn(selected,c.Token);
-            chatConnectionStatus.Text="공식 계정 검증 완료 · 모델 조회 중";
+            status.Text="공식 계정 검증 완료 · 모델 조회 중";
             var models=await chatGpt.Models(p,c.Token);ActivateChatGpt(p,models);}
-        }catch(OperationCanceledException){chatConnectionStatus.Text="로그인 취소 또는 시간 초과";}
-        catch(ChatGptService.SafeError e){chatConnectionStatus.Text=e.Message;}
-        catch(Exception){chatConnectionStatus.Text="공식 로그인 또는 모델 조회 실패";}
-        finally{chatCancel=null;chatAuthBusy=false;refreshing=false;LoadChatProfiles();SetBusy(false);}
+        }catch(OperationCanceledException){status.Text="로그인 취소 또는 시간 초과";}
+        catch(ChatGptService.SafeError e){status.Text=e.Message;}
+        catch(Exception){status.Text="공식 로그인 또는 모델 조회 실패";}
+        finally{chatCancel=null;chatAuthBusy=false;refreshing=false;SetBusy(false);}
         if(chatProfile!=null)await History();
     }
     void ActivateChatGpt(ChatGptService.Profile p,List<ChatGptService.Choice> models){
         chatProfile=p;accounts["chatgpt"]=ChatGptService.Slot(p);linked.Add("chatgpt");
         catalogs["chatgpt"]=models.Select(m=>new ModelItem(m.Id,m.Name)).ToList();modelDrafts.Remove("chatgpt");ClearReport();UpdateProviderSelection();provider.SelectedItem="chatgpt";
-        chatConnectionStatus.Text="● 공식 연결됨 · "+p.Label+" · 모델 "+models.Count+"개";chatConnectionStatus.Foreground=B("success");
-        quotaDirty=true;RenderQuotas();status.Text="ChatGPT 연결 완료 · 실제 응답 검증은 별도";
+        savedChatSlot=ChatGptService.Slot(p);SaveSettings();
+        quotaDirty=true;RenderQuotas();status.Text="ChatGPT 연결 완료 · 공식 모델 "+models.Count+"개";
     }
-    async Task LogoutChatGpt(){
-        if(working||refreshing||bridge.Running||chatAuthBusy)return;var p=Picked();if(p==null)return;
+    async Task LogoutChatGpt(ChatGptService.Profile p){
+        if(working||refreshing||bridge.Running||chatAuthBusy)return;
         if(MessageBox.Show(this,"선택한 ChatGPT 계정의 YongLink 세션을 철회하고 저장된 토큰을 제거할까요?","ChatGPT 로그아웃",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         refreshing=true;SetBusy(false);
         try{
             using var c=new CancellationTokenSource(TimeSpan.FromSeconds(40));bool ok=await chatGpt.SignOut(p,c.Token);
-            if(chatProfile!=null&&ChatGptService.Slot(chatProfile)==ChatGptService.Slot(p)){chatProfile=null;linked.Remove("chatgpt");accounts.Remove("chatgpt");catalogs.Remove("chatgpt");modelDrafts.Remove("chatgpt");ClearReport();UpdateProviderSelection();}
-            chatConnectionStatus.Text=ok?"로그아웃 완료":"로컬 토큰 삭제 완료 · 원격 철회 미확인 (ChatGPT 설정에서 연결 해제 확인)";
-            chatConnectionStatus.Foreground=B("muted");quotaDirty=true;RenderQuotas();
-        }catch(Exception){chatConnectionStatus.Text="로그아웃 처리 실패";}
-        finally{refreshing=false;LoadChatProfiles();SetBusy(false);}
+            if(chatProfile!=null&&ChatGptService.Slot(chatProfile)==ChatGptService.Slot(p))DisconnectChatGpt();
+            status.Text=ok?"로그아웃 완료":"로컬 토큰 삭제 완료 · 원격 철회 미확인 (ChatGPT 설정에서 연결 해제 확인)";
+            quotaDirty=true;RenderQuotas();
+        }catch(Exception){status.Text="로그아웃 처리 실패";}
+        finally{refreshing=false;SetBusy(false);}
         await History();
     }
     async Task LoadChatModels(){

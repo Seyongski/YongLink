@@ -34,7 +34,7 @@ internal static class Program
         }
         using var mutex=new System.Threading.Mutex(true,"Local\\YongLink.Desktop.v1",out bool first);
         if(!first) { MessageBox.Show("YongLink가 이미 실행 중입니다. 시스템 트레이를 확인하세요."); return; }
-        var window=new MainWindow(false);
+        var window=new MainWindow(false,args.Contains("--restore-chatgpt"));
         app.MainWindow=window; window.Show(); if(args.Contains("--chatgpt-connect"))window.OpenChatGptConnection(); app.Run();
     }
 }
@@ -70,9 +70,9 @@ internal sealed partial class MainWindow : Window
     private readonly string settingsPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"YongLink","desktop-settings.json");
     private sealed record ModelItem(string Id,string Name) { public override string ToString()=>Name; }
     private sealed record HistoryItem(string Caption,JsonElement Report) { public override string ToString()=>Caption; }
-    private sealed record Settings(string Python,string Agy,string Workspace,string CodexSlot,string GoogleSlot,string Subscription,bool Topmost,string[]? LinkedProviders=null,int MainRefreshSeconds=60,int MiniRefreshSeconds=180);
+    private sealed record Settings(string Python,string Agy,string Workspace,string CodexSlot,string GoogleSlot,string Subscription,bool Topmost,string[]? LinkedProviders=null,int MainRefreshSeconds=60,int MiniRefreshSeconds=180,string? ChatGptSlot=null);
 
-    public MainWindow(bool test)
+    public MainWindow(bool test,bool restoreSingleChatGpt=false)
     {
         testing=test;
         using(var d=JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"ui","theme.json"))))
@@ -91,7 +91,7 @@ internal sealed partial class MainWindow : Window
         bool top=true;
         if(!test) try {
             var s=JsonSerializer.Deserialize<Settings>(File.ReadAllText(settingsPath));
-            if(s!=null) { python.Text=Environment.GetEnvironmentVariable("YONGLINK_PYTHON_EXE")??s.Python; agy.Text=Environment.GetEnvironmentVariable("YONGLINK_AGY_EXE")??s.Agy; workspace.Text=s.Workspace; codexSlot.Text=s.CodexSlot; googleSlot.Text=s.GoogleSlot; subscription.Text=s.Subscription; top=s.Topmost;mainRefreshSeconds=RefreshPolicy.Validated(s.MainRefreshSeconds,60);miniRefreshSeconds=RefreshPolicy.Validated(s.MiniRefreshSeconds,180); if(s.LinkedProviders!=null)foreach(var id in s.LinkedProviders)if(supported.Contains(id))linked.Add(id); }
+            if(s!=null) { python.Text=Environment.GetEnvironmentVariable("YONGLINK_PYTHON_EXE")??s.Python; agy.Text=Environment.GetEnvironmentVariable("YONGLINK_AGY_EXE")??s.Agy; workspace.Text=s.Workspace; codexSlot.Text=s.CodexSlot; googleSlot.Text=s.GoogleSlot; subscription.Text=s.Subscription; top=s.Topmost;mainRefreshSeconds=RefreshPolicy.Validated(s.MainRefreshSeconds,60);miniRefreshSeconds=RefreshPolicy.Validated(s.MiniRefreshSeconds,180); savedChatSlot=s.ChatGptSlot;if(s.LinkedProviders!=null)foreach(var id in s.LinkedProviders)if(supported.Contains(id))linked.Add(id); }
         } catch(Exception) {}
         if(Bridge.IsPackaged){python.Text=bridge.Python;python.IsReadOnly=true;}
         ApplySettings(false);
@@ -116,7 +116,7 @@ internal sealed partial class MainWindow : Window
         poll=new DispatcherTimer {Interval=TimeSpan.FromSeconds(5)};
         poll.Tick+=async(_,_)=>{if(RefreshPolicy.Due(IsVisible&&WindowState!=WindowState.Minimized,mini.IsVisible&&mini.WindowState!=WindowState.Minimized,working||refreshing||bridge.Running,linked.Count>0,Environment.TickCount64-lastRefreshAttempt,mainRefreshSeconds,miniRefreshSeconds))await Refresh(false);};
         if(!test) {
-            Loaded+=async(_,_)=>{clock.Start();poll.Start();await DetectCli();await Refresh(false);foreach(var id in LinkedIds())await LoadModelsFor(id);await History();};
+            Loaded+=async(_,_)=>{clock.Start();poll.Start();await DetectCli();await Refresh(false);foreach(var id in LinkedIds())await LoadModelsFor(id);await RestoreChatGpt(restoreSingleChatGpt);await History();};
         }
         quotaDirty=true;RenderQuotas();SetBusy(false);
     }
@@ -240,7 +240,7 @@ internal sealed partial class MainWindow : Window
     }
     void SaveSettings(){
         if(testing)return;
-        try{Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);var temp=settingsPath+".tmp";File.WriteAllText(temp,JsonSerializer.Serialize(new Settings(bridge.Python,bridge.Agy,workspace.Text,accounts["codex"],accounts["antigravity-cli"],subscription.Text,mini.Topmost,CliLinkedIds(),mainRefreshSeconds,miniRefreshSeconds)));File.Move(temp,settingsPath,true);}
+        try{Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);var temp=settingsPath+".tmp";File.WriteAllText(temp,JsonSerializer.Serialize(new Settings(bridge.Python,bridge.Agy,workspace.Text,accounts["codex"],accounts["antigravity-cli"],subscription.Text,mini.Topmost,CliLinkedIds(),mainRefreshSeconds,miniRefreshSeconds,savedChatSlot)));File.Move(temp,settingsPath,true);}
         catch(Exception){status.Text="설정 저장 실패";}
     }
     string SelectedProvider()=>provider.SelectedItem as string??"";
@@ -363,6 +363,18 @@ internal sealed partial class MainWindow : Window
     public void SelfTest(){
         UpdateService.SelfTest();
         ChatGptService.SelfTest();
+        if((string?)chatToggle.Content!="연결")throw new Exception("ChatGPT disconnected card");
+        var fake=new ChatGptService.Profile("oaiapp_fixture","synthetic","Fixture","","","","",DateTimeOffset.MinValue);
+        Show();UpdateLayout();
+        var accountDialog=AccountDialog(new[]{fake},_=>{},_=>{});
+        if(accountDialog.Owner!=this||accountDialog.Title!="ChatGPT 계정 선택")throw new Exception("ChatGPT account dialog");
+        accountDialog.Close();
+        var emptyDialog=AccountDialog(Array.Empty<ChatGptService.Profile>(),_=>{},_=>{});
+        emptyDialog.Close();
+        linked.Add("chatgpt");UpdateChatButtons();
+        if((string?)chatToggle.Content!="연결 해제")throw new Exception("ChatGPT connected card");
+        linked.Remove("chatgpt");UpdateChatButtons();
+        if((string?)chatToggle.Content!="연결")throw new Exception("ChatGPT disconnected card");
         if(Bridge.IsPackaged){
             if(!string.Equals(bridge.Python,Bridge.BundledPython,StringComparison.OrdinalIgnoreCase))throw new Exception("bundled runtime not selected");
             bool empty=false;

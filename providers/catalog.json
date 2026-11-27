@@ -57,12 +57,10 @@
       "enabled": true,
       "adapter": "chatgpt_official",
       "auth_modes": [
-        "official_mcp",
-        "eligible_subscription",
-        "api_key"
+        "eligible_subscription"
       ],
-      "quota_probe": "pending",
-      "execution_probe": "pending"
+      "quota_probe": "unsupported",
+      "execution_probe": "verified"
     },
     {
       "id": "claude-code",

@@ -7,7 +7,7 @@ YongLink is a Windows WPF / .NET desktop application with a Python backend. It c
 ## Features
 
 - Codex and Antigravity CLI: installation detection, explicit account connection, official quota snapshots, model selection and task execution.
-- OpenAI usage card: Codex-reported remaining percentages and reset times, distinguished from ChatGPT-wide plan usage. Experimental direct ChatGPT plan integration via official Sign in with ChatGPT (OAuth PKCE); account/model/response validation with a live account is pending. No unsupported subscription quota estimates.
+- OpenAI usage card: Codex-reported remaining percentages and reset times, distinguished from ChatGPT-wide plan usage. Direct ChatGPT plan integration via official Sign in with ChatGPT (OAuth PKCE); account authorization, model listing, and one live text response verified. Compact connection card opens a separate saved/new account picker. No unsupported subscription quota estimates.
 - Usage history in local SQLite, mini monitor, local settings, and signed stable release update preparation.
 - First run has no connected AI. CLI credentials remain under the official clients' control. Direct ChatGPT authorization uses the system browser and per-account Windows DPAPI-protected local records; it does not reuse Codex credentials or silently fall back to API-key billing.
 
