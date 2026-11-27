@@ -175,7 +175,7 @@ internal sealed partial class MainWindow : Window
         provider.ItemsSource=LinkedIds();provider.SelectedIndex=linked.Count>0?0:-1;provider.Margin=new Thickness(3);provider.Padding=new Thickness(5);
         model.IsEditable=false;model.IsTextSearchEnabled=false;model.Margin=new Thickness(3);model.Padding=new Thickness(5);
         catalogs["codex"]=new(){new("","기본 모델")};catalogs["antigravity-cli"]=new(){new("","기본 모델")};
-        provider.SelectionChanged+=(_,_)=>{if(!modelChanging){if(!string.IsNullOrEmpty(previousProvider))modelDrafts[previousProvider]=SelectedModel()??"";previousProvider=SelectedProvider();UpdateModels();UpdateConversationControls();}};
+        provider.SelectionChanged+=(_,_)=>{if(!modelChanging){if(!string.IsNullOrEmpty(previousProvider))modelDrafts[previousProvider]=SelectedModel()??"";previousProvider=SelectedProvider();UpdateModels();SetBusy(working);}};
         StyleButton(loadModels,"모델 조회");loadModels.Click+=async(_,_)=>await LoadModels();
         Put(selector,provider,0,0);Put(selector,model,0,1);Put(selector,loadModels,0,2);controls.Children.Add(selector);controls.Children.Add(BuildConversationBar());UpdateModels();
         Put(g,controls,0);
@@ -252,6 +252,7 @@ internal sealed partial class MainWindow : Window
     async Task LoadModels()=>await LoadModelsFor(SelectedProvider());
     async Task LoadModelsFor(string id){
         if(id=="chatgpt"){await LoadChatModels();return;}
+        if(id=="gemini-cli"){await LoadGeminiModels();return;}
         if(bridge.Running||working||refreshing||!CanUse(id))return;refreshing=true;SetBusy(false);
         try{await bridge.CallAsync(new{version=1,action="models",provider=id},e=>{
             if(Str(e,"type")!="models")return;var items=new List<ModelItem>{new("","기본 모델")};
@@ -260,7 +261,7 @@ internal sealed partial class MainWindow : Window
         });}catch(Exception){status.Text="모델 조회 실패 · 공식 CLI 설치/인증 확인";}finally{refreshing=false;SetBusy(false);}
     }
     async Task Refresh(bool force){
-        if(working||refreshing||bridge.Running)return;if(linked.Count==0){status.Text="AI 연결에서 서비스를 추가하세요.";return;}if(CliLinkedIds().Length==0){status.Text="ChatGPT 구독 잔여량 공식 조회 API 미제공";lastRefreshAttempt=Environment.TickCount64;return;}refreshing=true;lastRefreshAttempt=Environment.TickCount64;SetBusy(false);status.Text="공식 사용량 조회 중";
+        if(working||refreshing||bridge.Running)return;if(linked.Count==0){status.Text="AI 연결에서 서비스를 추가하세요.";return;}if(CliLinkedIds().Length==0){status.Text="연결된 공급자의 공식 잔여량 조회 API 미제공";lastRefreshAttempt=Environment.TickCount64;return;}refreshing=true;lastRefreshAttempt=Environment.TickCount64;SetBusy(false);status.Text="공식 사용량 조회 중";
         try{await bridge.CallAsync(new{version=1,action="refresh",accounts,providers=CliLinkedIds(),force},e=>{
             if(Str(e,"type")!="quotas")return;foreach(var x in Prop(e,"data").EnumerateObject())quotas[x.Name]=x.Value.Clone();quotaDirty=true;RenderQuotas();status.Text=quotas.Values.All(x=>Str(x,"status")=="fresh")?"사용량 조회 완료 · "+DateTime.Now.ToString("HH:mm:ss"):quotas.Values.All(x=>Str(x,"status")=="fresh"||Str(x,"status")=="cached")?"사용량 표시 갱신 · 캐시 포함":"일부 사용량 조회 실패 · 기존 데이터 확인";
         });}catch(Exception){status.Text="사용량 조회 실패 · Python/CLI/인증 확인";}finally{lastRefreshAttempt=Environment.TickCount64;refreshing=false;SetBusy(false);}
@@ -279,6 +280,10 @@ internal sealed partial class MainWindow : Window
         // the compact monitor still shows only connected providers.
         if(!linked.Contains("codex"))usageOverview.Children.Add(OpenAiUsageCard(null));
         foreach(var id in LinkedIds()){
+            if(id=="gemini-cli"){
+                foreach(var (panel,kind) in views)panel.Children.Add(SoftCard(Stack(Label("Gemini CLI · 모델 조회됨",14,"muted"),Label(geminiExecutionReady?"공식 구독 잔여량 미제공":"실행 격리 검증 대기 · 잔여량 미제공",11,"muted")),kind=="mini"?8:11));
+                continue;
+            }
             if(id=="chatgpt"){
                 foreach(var (panel,kind) in views)if(kind!="usage")panel.Children.Add(SoftCard(Stack(Label("ChatGPT · 연결됨",14,"success"),Label("구독 잔여량·리셋 공식 API 미확인",11,"muted")),kind=="mini"?8:11));
                 continue;
@@ -314,16 +319,17 @@ internal sealed partial class MainWindow : Window
             var delta=t.Value-DateTimeOffset.UtcNow;p.Value.Text=delta.TotalSeconds<=0?"초기화 시각 도달 · 다시 조회":$"리셋 {Math.Floor(delta.TotalDays)}일 {delta.Hours:00}:{delta.Minutes:00}:{delta.Seconds:00}";
         }
     }
-    void SetBusy(bool running){working=running;run.IsEnabled=!working&&!refreshing&&CanUse(SelectedProvider());cancel.IsEnabled=working;provider.IsEnabled=!working&&!refreshing&&linked.Count>0;model.IsEnabled=provider.IsEnabled;loadModels.IsEnabled=provider.IsEnabled;refresh.IsEnabled=!working&&!refreshing&&linked.Count>0;foreach(var b in connectButtons.Values)b.IsEnabled=!working&&!refreshing&&!detectingCli;foreach(var b in installButtons.Values)b.IsEnabled=!working&&!refreshing&&!detectingCli;detectButton.IsEnabled=!working&&!refreshing&&!detectingCli;state.Text=working?"실행 중":"준비";miniState.Text=state.Text;UpdateChatButtons();UpdateModelCards();UpdateConversationControls();UpdateGeminiControls();}
+    void SetBusy(bool running){working=running;run.IsEnabled=!working&&!refreshing&&CanUse(SelectedProvider())&&(SelectedProvider()!="gemini-cli"||geminiExecutionReady);cancel.IsEnabled=working;provider.IsEnabled=!working&&!refreshing&&linked.Count>0;model.IsEnabled=provider.IsEnabled;loadModels.IsEnabled=provider.IsEnabled;refresh.IsEnabled=!working&&!refreshing&&linked.Count>0;foreach(var b in connectButtons.Values)b.IsEnabled=!working&&!refreshing&&!detectingCli;foreach(var b in installButtons.Values)b.IsEnabled=!working&&!refreshing&&!detectingCli;detectButton.IsEnabled=!working&&!refreshing&&!detectingCli;state.Text=working?"실행 중":"준비";miniState.Text=state.Text;UpdateChatButtons();UpdateModelCards();UpdateConversationControls();UpdateGeminiControls();}
     void Append(string text){transcript.AppendText("\n"+text);if(transcript.Text.Length>120000){transcript.Text=transcript.Text[^100000..];}transcript.ScrollToEnd();}
     async Task RunTask(){
         if(working||refreshing||bridge.Running)return;string input=prompt.Text;
         if(string.IsNullOrWhiteSpace(input)){status.Text="요청을 입력하세요.";return;}
         string id=SelectedProvider();if(!CanUse(id)){Navigate("AI 연결");return;}string? mid=SelectedModel();
         if(id=="chatgpt"){await RunChatGpt(input,mid);return;}
-        if(!Directory.Exists(workspace.Text)){status.Text="작업 폴더 확인 필요";return;}
+        if(id=="gemini-cli"&&(!geminiExecutionReady||mid==null)){status.Text="Gemini CLI 실행 격리 검증 또는 모델 선택 필요";return;}
+        if(id!="gemini-cli"&&!Directory.Exists(workspace.Text)){status.Text="작업 폴더 확인 필요";return;}
         if(!PrepareConversation(id,input,out var context,out var candidate))return;
-        if(MessageBox.Show(this,$"{id} / {mid??"기본 모델"}\n현재 인증 계정의 사용량이 차감될 수 있습니다.\n{ContextNotice(context)}\n읽기 전용/Plan 작업을 승인하시겠습니까?","실행 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        if(MessageBox.Show(this,$"{id} / {mid??"기본 모델"}\n현재 인증 계정의 사용량이 차감될 수 있습니다.\n{ContextNotice(context)}\n{(id=="gemini-cli"?"API 사용 비용이 발생할 수 있습니다. 텍스트 요청을 승인하시겠습니까?":"읽기 전용/Plan 작업을 승인하시겠습니까?")}","실행 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         if(!StartConversation(candidate,input))return;
         SetBusy(true);answer="";liveAnswer.Text="응답 대기 중…";liveAnswer.Visibility=Visibility.Visible;Append("나 · "+input);prompt.Clear();status.Text="작업 시작";
         bool reported=false;string outcome="interrupted";
@@ -350,7 +356,7 @@ internal sealed partial class MainWindow : Window
         string id=Str(job,"provider");var report=Prop(job,"usage_report");var u=Prop(report,"usage");var tokens=Prop(u,"tokens");
         lastTaskSummary=id+" / "+Str(job,"model","기본 모델")+" · "+Str(job,"status");miniTask.Text=lastTaskSummary;
         var rows=Arr(Prop(Prop(report,"report"),"quota_deltas")).Select(x=>Str(x,"pool")+": "+(Prop(x,"delta").ValueKind==JsonValueKind.Number?Number(Prop(x,"delta"))+"%p":"비교 불가")).ToArray();
-        deltaText.Text=lastTaskSummary+"\n"+string.Join("\n",rows)+(id=="chatgpt"?"\n공식 구독 잔여량 비교 미제공":"\n계정 관측 변화량 (작업 단독 귀속 아님)");
+        deltaText.Text=lastTaskSummary+"\n"+string.Join("\n",rows)+(id is "chatgpt" or "gemini-cli"?"\n공식 구독 잔여량 비교 미제공":"\n계정 관측 변화량 (작업 단독 귀속 아님)");
         tokenText.Text=string.Join("\n",new[]{("입력","input_tokens"),("출력","output_tokens"),("추론","thinking_tokens"),("캐시 읽기","cache_read_tokens"),("공급자 총합","total_tokens")}.Select(x=>x.Item1+": "+Number(Prop(tokens,x.Item2))));
         lastReport=tokenText.Text;miniTokens.Text=lastReport;miniTask.Text=lastTaskSummary+"\n"+string.Join(" / ",rows);
     }
@@ -390,14 +396,18 @@ internal sealed partial class MainWindow : Window
         Show();UpdateLayout();
         if(providerLogos.Count!=5||providerLogos.Values.Any(x=>x.Width<=0||x.Height<=0))throw new Exception("provider artwork missing");
         if(!RefreshPolicy.Due(true,false,false,true,60000,60,180)||RefreshPolicy.Due(true,false,false,true,59999,60,180)||RefreshPolicy.Due(false,true,false,true,179999,60,180)||!RefreshPolicy.Due(false,true,false,true,180000,60,180)||RefreshPolicy.Due(false,false,false,true,999999,60,180)||RefreshPolicy.Due(true,false,true,true,999999,60,180)||RefreshPolicy.Due(true,false,false,false,999999,60,180)||RefreshPolicy.Validated(0,180)!=180)throw new Exception("refresh policy regression");
-        if(linked.Count!=0||provider.Items.Count!=0||run.IsEnabled||resetLabels.Count!=0)throw new Exception("first run must be empty");if(modelCards.Count!=3||modelCards.Values.Any(x=>x.Use.IsEnabled||x.Picker.Visibility!=Visibility.Collapsed))throw new Exception("model catalog first-run state");
+        if(linked.Count!=0||provider.Items.Count!=0||run.IsEnabled||resetLabels.Count!=0)throw new Exception("first run must be empty");if(modelCards.Count!=4||modelCards.Values.Any(x=>x.Use.IsEnabled||x.Picker.Visibility!=Visibility.Collapsed))throw new Exception("model catalog first-run state");
         linked.Add("codex");linked.Add("chatgpt");catalogs["codex"]=new(){new("","기본 모델"),new("fixture-codex","Codex fixture")};catalogs["chatgpt"]=new(){new("fixture-chat","Chat fixture")};
         UpdateProviderSelection();SetBusy(false);Navigate("AI 모델");
         if(modelCards["codex"].Picker.Items.Count!=2||modelCards["chatgpt"].Picker.Items.Count!=1||modelCards["antigravity-cli"].Picker.Items.Count!=0)throw new Exception("provider model isolation");
         modelCards["chatgpt"].Picker.SelectedIndex=0;UseCatalogModel("chatgpt");
         if(page!="채팅"||SelectedProvider()!="chatgpt"||SelectedModel()!="fixture-chat")throw new Exception("model card to chat selection");
         SetBusy(true);if(modelCards["chatgpt"].Use.IsEnabled||modelCards["chatgpt"].Refresh.IsEnabled)throw new Exception("busy model catalog");
-        linked.Clear();catalogs.Remove("chatgpt");catalogs["codex"]=new(){new("","기본 모델")};modelDrafts.Clear();UpdateProviderSelection();SetBusy(false);
+        linked.Add("gemini-cli");catalogs["gemini-cli"]=new(){new("gemini-fixture","Gemini fixture")};
+        accounts["gemini-cli"]="fixture";UpdateProviderSelection();SetBusy(false);
+        modelCards["gemini-cli"].Picker.SelectedIndex=0;UseCatalogModel("gemini-cli");
+        if(SelectedProvider()!="gemini-cli"||SelectedModel()!="gemini-fixture"||run.IsEnabled)throw new Exception("Gemini model selection / live gate");
+        linked.Clear();accounts.Remove("gemini-cli");catalogs.Remove("gemini-cli");catalogs.Remove("chatgpt");catalogs["codex"]=new(){new("","기본 모델")};modelDrafts.Clear();UpdateProviderSelection();SetBusy(false);
         if(modelCards.Values.Any(x=>x.Use.IsEnabled||x.Picker.Items.Count!=0))throw new Exception("model catalog disconnect");
         Navigate("채팅");prompt.Text="안녕하세요 한글 조합 테스트\n다음 줄";prompt.CaretIndex=4;string draft=prompt.Text;
         for(int i=0;i<3;i++){foreach(var key in pages.Keys){Navigate(key);UpdateLayout();}Navigate("채팅");ShowMini();ShowMain();UpdateLayout();}

@@ -116,11 +116,11 @@ def stop_process(p):
     try: p.wait(timeout=3)
     except subprocess.TimeoutExpired: pass
 
-def run_process(args, prompt_input, workspace, timeout, cancel, parser, emit):
+def run_process(args, prompt_input, workspace, timeout, cancel, parser, emit, *, env=None):
     q=queue.Queue(maxsize=256)
     finished=threading.Event()
     kwargs={"creationflags":subprocess.CREATE_NEW_PROCESS_GROUP} if os.name=="nt" else {"start_new_session":True}
-    p=subprocess.Popen(args,cwd=workspace,env=subscription_env(),stdin=subprocess.PIPE if prompt_input is not None else subprocess.DEVNULL,
+    p=subprocess.Popen(args,cwd=workspace,env=subscription_env() if env is None else env,stdin=subprocess.PIPE if prompt_input is not None else subprocess.DEVNULL,
                        stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,encoding="utf-8",errors="replace",**kwargs)
     def put(value):
         while not finished.is_set():
@@ -151,6 +151,7 @@ def run_process(args, prompt_input, workspace, timeout, cancel, parser, emit):
             except ValueError: continue
             update=parser.feed(event)
             if update: emit(update)
+            if getattr(parser,"policy_violation",False):return "failed"
         while p.poll() is None:
             if cancel.is_set(): return "cancelled"
             if time.monotonic()>=deadline: return "failed"

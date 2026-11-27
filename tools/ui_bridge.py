@@ -69,6 +69,10 @@ def handle(req, usage=None, execution=None, cancel=None):
     if action=="gemini_readiness":
         from .gemini_compat import readiness
         send("gemini_readiness",data=readiness());return
+    if action=="gemini_models":
+        if req.get("approved") is not True:raise PermissionError("explicit account check required")
+        from .gemini_adapter import discover
+        send("gemini_models",data=discover());return
     usage=usage or UsageManager()
     if action=="record_chatgpt":
         record=usage.record_chatgpt(req["account"],req["model"],req["started_at"],req["status"],req["tokens"])
@@ -76,7 +80,7 @@ def handle(req, usage=None, execution=None, cancel=None):
         return
     slots=req.get("accounts",{"codex":"local-codex","antigravity-cli":"local-google"})
     providers=req.get("providers",["codex","antigravity-cli"])
-    if not isinstance(providers,list) or any(x not in (("codex","antigravity-cli","chatgpt") if action=="history" else ("codex","antigravity-cli")) for x in providers) or len(set(providers))!=len(providers):
+    if not isinstance(providers,list) or any(x not in (("codex","antigravity-cli","chatgpt","gemini-cli") if action=="history" else ("codex","antigravity-cli")) for x in providers) or len(set(providers))!=len(providers):
         raise ValueError("invalid providers")
     if action in ("refresh","latest"):
         result={}
@@ -97,6 +101,11 @@ def handle(req, usage=None, execution=None, cancel=None):
         send("history",items=[usage.get_task(r["id"]) for r in rows])
     elif action=="run":
         if req.get("approved") is not True: raise PermissionError("approval required")
+        if req.get("provider")=="gemini-cli":
+            from .gemini_adapter import run
+            result=run(usage,slots["gemini-cli"],req.get("model"),req["prompt"],approved=True,
+                       timeout=req.get("timeout",120),cancel=cancel,emit=lambda e:send("execution",event=e))
+            send("report",job=result);return
         manager=execution or ExecutionManager(usage)
         result=manager.run(req["provider"],slots[req["provider"]],req.get("model"),req["prompt"],req["workspace"],approved=True,
             timeout=req.get("timeout",120),cancel=cancel,emit=lambda e:send("execution",event=e))

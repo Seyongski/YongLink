@@ -56,7 +56,7 @@ internal sealed partial class MainWindow
     static string ProviderName(string id)=>id switch{"codex"=>"Codex","antigravity-cli"=>"Antigravity","chatgpt"=>"ChatGPT","gemini-cli"=>"Gemini CLI","claude-code"=>"Claude Code",_=>id};
     bool CanUse(string id)=>linked.Contains(id);
     string[] CliLinkedIds()=>supported.Where(linked.Contains).ToArray();
-    string[] LinkedIds()=>supported.Concat(new[]{"chatgpt"}).Where(linked.Contains).ToArray();
+    string[] LinkedIds()=>supported.Concat(new[]{"chatgpt","gemini-cli"}).Where(linked.Contains).ToArray();
     void UpdateProviderSelection()
     {
         string old=SelectedProvider();modelChanging=true;

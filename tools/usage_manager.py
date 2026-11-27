@@ -204,6 +204,20 @@ class UsageManager:
             c.execute("INSERT INTO tasks(id,provider,account,model,started_at,ended_at,status,usage,report) VALUES(?,?,?,?,?,?,?,?,?)",
                       (task_id,"chatgpt",account,model,started,now(),status,json.dumps(usage),json.dumps(report)))
         return self.get_task(task_id)
+    def record_gemini(self,account,model,started_at,status,tokens):
+        import re
+        if not isinstance(account,str) or not re.fullmatch(r"gemini-key-[0-9a-f]{64}",account) or not nonempty(model) or len(model)>200:
+            raise ValueError("invalid Gemini record identity")
+        started=timestamp(started_at)
+        if not started or status not in ("completed","failed","cancelled") or not isinstance(tokens,dict):
+            raise ValueError("invalid Gemini result")
+        task_id=str(uuid.uuid4())
+        usage={"source":"official_gemini_cli_stream","tokens":{k:token(tokens.get(k)) for k in TOKEN_FIELDS}}
+        report={"quota_deltas":[],"attribution":"official_response_usage_only","account_identity":"api_key_slot_not_billing_identity","before_available":False,"after_available":False}
+        with self.db() as c:
+            c.execute("INSERT INTO tasks(id,provider,account,model,started_at,ended_at,status,usage,report) VALUES(?,?,?,?,?,?,?,?,?)",
+                      (task_id,"gemini-cli",account,model,started,now(),status,json.dumps(usage),json.dumps(report)))
+        return self.get_task(task_id)
     def get_task(self,task_id):
         with self.db() as c:
             r=c.execute("SELECT * FROM tasks WHERE id=?",(task_id,)).fetchone()

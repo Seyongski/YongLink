@@ -15,7 +15,7 @@ internal sealed partial class MainWindow
     sealed record ConversationChoice(ConversationStore.Session Session){
         public override string ToString()=>Session.Updated.ToLocalTime().ToString("MM-dd HH:mm")+" · "+Session.Title;
     }
-    string ConversationWorkspace(string id)=>id=="chatgpt"?"text-only":Path.GetFullPath(workspace.Text.Trim());
+    string ConversationWorkspace(string id)=>id is "chatgpt" or "gemini-cli"?"text-only":Path.GetFullPath(workspace.Text.Trim());
     bool ConversationScope(string id)=>conversation!=null&&accounts.TryGetValue(id,out var account)&&ConversationStore.Matches(conversation,id,account,ConversationWorkspace(id));
     FrameworkElement BuildConversationBar(){
         StyleButton(newConversation,"새 대화");newConversation.Click+=(_,_)=>NewConversation();
