@@ -30,7 +30,7 @@ internal sealed partial class MainWindow
         chatConnectionStatus.TextWrapping=TextWrapping.Wrap;chatConnectionStatus.FontSize=11;
         row.Children.Add(Stack(Label("ChatGPT",17),Label("OpenAI · 공식 Sign in with ChatGPT · CLI 불필요",11,"muted"),chatConnectionStatus));
         UpdateChatButtons();
-        return SoftCard(row);
+        return ProviderCard(row);
     }
     void UpdateChatButtons(){
         bool on=linked.Contains("chatgpt");

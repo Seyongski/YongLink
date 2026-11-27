@@ -89,13 +89,13 @@ internal sealed partial class MainWindow
             DockPanel.SetDock(actions,Dock.Right);row.Children.Add(actions);row.Children.Add(ProviderLogo(id));
             var stateLabel=Label("미연결",11,"muted");connectionStates[id]=stateLabel;
             row.Children.Add(Stack(Label(name,17),Label(id=="codex"?"OpenAI · 공식 Codex CLI":"Google · 공식 Antigravity CLI",11,"muted"),stateLabel));
-            connectionCards.Children.Add(SoftCard(row));
+            connectionCards.Children.Add(ProviderCard(row));
         }
-        panel.Children.Add(BuildChatGptConnection());
+        connectionCards.Children.Add(BuildChatGptConnection());
         panel.Children.Add(Label("추후 지원",12,"muted"));
-        foreach(var id in new[]{"gemini-cli","claude-code"}){var line=new DockPanel();var tag=Label("준비 중",11,"muted");DockPanel.SetDock(tag,Dock.Right);line.Children.Add(tag);line.Children.Add(ProviderLogo(id));var name=Label(ProviderName(id),15);name.VerticalAlignment=VerticalAlignment.Center;line.Children.Add(name);panel.Children.Add(SoftCard(line,10));}
+        foreach(var id in new[]{"gemini-cli","claude-code"}){var line=new DockPanel();var tag=Label("준비 중",11,"muted");DockPanel.SetDock(tag,Dock.Right);line.Children.Add(tag);line.Children.Add(ProviderLogo(id));var name=Label(ProviderName(id),15);name.VerticalAlignment=VerticalAlignment.Center;line.Children.Add(name);panel.Children.Add(ProviderCard(line,10));}
         panel.Children.Add(Btn("실행 경로 및 계정 슬롯 설정",()=>Navigate("설정")));
-        return Card(Scroll(panel));
+        var outer=Card(Scroll(panel));outer.Background=B("background");return outer;
     }
     async Task ToggleConnection(string id)
     {
