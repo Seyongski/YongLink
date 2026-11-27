@@ -55,7 +55,8 @@ internal sealed partial class MainWindow
     readonly string[] supported={"codex","antigravity-cli"};
     static string ProviderName(string id)=>id switch{"codex"=>"Codex","antigravity-cli"=>"Antigravity","chatgpt"=>"ChatGPT","gemini-cli"=>"Gemini CLI","claude-code"=>"Claude Code",_=>id};
     bool CanUse(string id)=>linked.Contains(id);
-    string[] LinkedIds()=>supported.Where(linked.Contains).ToArray();
+    string[] CliLinkedIds()=>supported.Where(linked.Contains).ToArray();
+    string[] LinkedIds()=>supported.Concat(new[]{"chatgpt"}).Where(linked.Contains).ToArray();
     void UpdateProviderSelection()
     {
         string old=SelectedProvider();modelChanging=true;
@@ -90,8 +91,9 @@ internal sealed partial class MainWindow
             row.Children.Add(Stack(Label(name,17),Label(id=="codex"?"OpenAI · 공식 Codex CLI":"Google · 공식 Antigravity CLI",11,"muted"),stateLabel));
             connectionCards.Children.Add(SoftCard(row));
         }
+        panel.Children.Add(BuildChatGptConnection());
         panel.Children.Add(Label("추후 지원",12,"muted"));
-        foreach(var id in new[]{"chatgpt","gemini-cli","claude-code"}){var line=new DockPanel();var tag=Label("준비 중",11,"muted");DockPanel.SetDock(tag,Dock.Right);line.Children.Add(tag);line.Children.Add(ProviderLogo(id));var name=Label(ProviderName(id),15);name.VerticalAlignment=VerticalAlignment.Center;line.Children.Add(name);panel.Children.Add(SoftCard(line,10));}
+        foreach(var id in new[]{"gemini-cli","claude-code"}){var line=new DockPanel();var tag=Label("준비 중",11,"muted");DockPanel.SetDock(tag,Dock.Right);line.Children.Add(tag);line.Children.Add(ProviderLogo(id));var name=Label(ProviderName(id),15);name.VerticalAlignment=VerticalAlignment.Center;line.Children.Add(name);panel.Children.Add(SoftCard(line,10));}
         panel.Children.Add(Btn("실행 경로 및 계정 슬롯 설정",()=>Navigate("설정")));
         return Card(Scroll(panel));
     }

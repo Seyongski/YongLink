@@ -35,3 +35,7 @@ desktop/.vs/
 *token-cache*.json
 *desktop-settings.json
 *guest-password.txt
+
+# Protected local OAuth records and host identity (outside repository by default)
+*.dpapi
+host-id.txt

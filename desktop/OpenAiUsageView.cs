@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
             var text=Label(value,12,color);DockPanel.SetDock(text,Dock.Right);row.Children.Add(text);row.Children.Add(Label(name,12));content.Children.Add(row);
         }
         Row("Codex 작업별 토큰",linked.Contains("codex")?"측정 지원":"연결 후 측정",linked.Contains("codex")?"success":"muted");
-        Row("ChatGPT 작업별 토큰","연동 예정","muted");
+        Row("ChatGPT 작업별 토큰",linked.Contains("chatgpt")?"응답 제공값 측정":"연결 후 측정",linked.Contains("chatgpt")?"success":"muted");
         content.Children.Add(Btn("ChatGPT 사용량 설정 열기",()=>{
             try{Process.Start(new ProcessStartInfo(ChatGptUsageUrl){UseShellExecute=true});}
             catch(Exception){status.Text="ChatGPT 사용량 설정을 열 수 없습니다.";}

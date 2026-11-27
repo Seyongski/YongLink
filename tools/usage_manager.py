@@ -189,6 +189,21 @@ class UsageManager:
         with self.db() as c:
             c.execute("INSERT INTO tasks(id,provider,account,model,started_at,status,before_id) VALUES(?,?,?,?,?,?,?)",(task_id,provider,account,model,now(),"running",sid))
         return task_id
+    def record_chatgpt(self,account,model,started_at,status,tokens):
+        """Record only official Responses fields; never invent subscription snapshots."""
+        import re
+        if not isinstance(account,str) or not re.fullmatch(r"siwc-[0-9a-f]{64}",account) or not nonempty(model) or len(model)>200:
+            raise ValueError("invalid ChatGPT record identity")
+        started=timestamp(started_at)
+        if not started or status not in ("completed","failed","cancelled") or not isinstance(tokens,dict):
+            raise ValueError("invalid ChatGPT result")
+        task_id=str(uuid.uuid4())
+        usage={"source":"official_siwc_responses","tokens":{k:token(tokens.get(k)) for k in TOKEN_FIELDS}}
+        report={"quota_deltas":[],"attribution":"official_response_usage_only","account_identity":"oauth_verified_registration_slot","before_available":False,"after_available":False}
+        with self.db() as c:
+            c.execute("INSERT INTO tasks(id,provider,account,model,started_at,ended_at,status,usage,report) VALUES(?,?,?,?,?,?,?,?,?)",
+                      (task_id,"chatgpt",account,model,started,now(),status,json.dumps(usage),json.dumps(report)))
+        return self.get_task(task_id)
     def get_task(self,task_id):
         with self.db() as c:
             r=c.execute("SELECT * FROM tasks WHERE id=?",(task_id,)).fetchone()

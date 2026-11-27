@@ -67,9 +67,13 @@ def handle(req, usage=None, execution=None, cancel=None):
         send("cli_status",data={key:{"installed":bool(resolve())} for key,resolve in (("codex",resolve_codex),("antigravity-cli",resolve_agy))})
         return
     usage=usage or UsageManager()
+    if action=="record_chatgpt":
+        record=usage.record_chatgpt(req["account"],req["model"],req["started_at"],req["status"],req["tokens"])
+        send("report",job={"provider":"chatgpt","model":record["model"],"status":record["status"],"usage_report":record})
+        return
     slots=req.get("accounts",{"codex":"local-codex","antigravity-cli":"local-google"})
     providers=req.get("providers",["codex","antigravity-cli"])
-    if not isinstance(providers,list) or any(x not in ("codex","antigravity-cli") for x in providers) or len(set(providers))!=len(providers):
+    if not isinstance(providers,list) or any(x not in (("codex","antigravity-cli","chatgpt") if action=="history" else ("codex","antigravity-cli")) for x in providers) or len(set(providers))!=len(providers):
         raise ValueError("invalid providers")
     if action in ("refresh","latest"):
         result={}
