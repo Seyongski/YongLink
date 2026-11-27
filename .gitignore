@@ -1,0 +1,37 @@
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+auth.json
+credentials.json
+*.db
+*.db-*
+*.sqlite*
+*.log
+__pycache__/
+.venv/
+node_modules/
+dist/
+build/
+target/
+.local/
+.private/
+snapshots/
+artifacts/
+
+# Windows desktop build products
+desktop/bin/
+desktop/obj/
+desktop/.vs/
+*.user
+
+# Local authentication and signing material
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.token
+*token-cache*.json
+*desktop-settings.json
+*guest-password.txt

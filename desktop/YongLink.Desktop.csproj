@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>YongLink</AssemblyName>
+    <Version>0.1.0-alpha.3</Version>
+    <ApplicationIcon>assets/YongLink.ico</ApplicationIcon>
+    <Product>YongLink</Product>
+    <Description>YongLink AI Workspace</Description>
+    <RootNamespace>YongLink</RootNamespace>
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="assets/YongLink.ico"/>
+    <Content Include="assets/YongLink.ico" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="assets/providers/*" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="../ui/theme.json" Link="ui/theme.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../tools/*.py" Link="tools/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../providers/catalog.json" Link="providers/catalog.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

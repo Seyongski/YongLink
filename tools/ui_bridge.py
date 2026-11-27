@@ -1,0 +1,146 @@
+"""Versioned stdin/NDJSON desktop bridge. No prompts, credentials or raw tool logs on disk."""
+import json
+import os
+import queue
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+from .usage_manager import UsageManager
+from .execution_manager import ExecutionManager
+from .provider_paths import resolve_agy, resolve_codex
+
+def send(kind, **fields):
+    print(json.dumps(dict(type=kind, **fields), ensure_ascii=False, allow_nan=False), flush=True)
+
+def models(provider):
+    if provider == "antigravity-cli":
+        exe=resolve_agy()
+        if not exe: raise FileNotFoundError("agy")
+        p=subprocess.run([exe,"models"],stdin=subprocess.DEVNULL,capture_output=True,encoding="utf-8",errors="replace",timeout=20)
+        if p.returncode: raise RuntimeError("model list failed")
+        items=[]
+        for line in p.stdout.splitlines():
+            if "\t" in line:
+                mid,name=line.split("\t",1)
+                if mid.strip() and name.strip(): items.append({"id":mid.strip(),"name":name.strip()})
+        return items
+    if provider!="codex": raise ValueError("provider")
+    exe=resolve_codex()
+    if not exe: raise FileNotFoundError("codex")
+    p=subprocess.Popen([exe,"app-server","--listen","stdio://"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,encoding="utf-8",errors="replace")
+    q=queue.Queue()
+    def reader():
+        for line in p.stdout:
+            try: q.put(json.loads(line))
+            except ValueError: pass
+        q.put(None)
+    threading.Thread(target=reader,daemon=True).start()
+    def tx(v): p.stdin.write(json.dumps(v)+"\n");p.stdin.flush()
+    def rx(i):
+        end=time.monotonic()+15
+        while time.monotonic()<end:
+            v=q.get(timeout=max(.1,end-time.monotonic()))
+            if v is None: break
+            if v.get("id")==i:
+                if "error" in v: raise RuntimeError("model list rejected")
+                return v["result"]
+        raise RuntimeError("model list timeout")
+    try:
+        tx({"id":1,"method":"initialize","params":{"clientInfo":{"name":"yonglink_desktop","version":"0.1.0"}}});rx(1)
+        tx({"method":"initialized"})
+        tx({"id":2,"method":"model/list","params":{"limit":100}});r=rx(2)
+        return [{"id":x["model"],"name":x.get("displayName") or x["model"]} for x in r.get("data",[]) if isinstance(x,dict) and isinstance(x.get("model"),str) and not x.get("hidden",False)]
+    finally:
+        p.terminate()
+        try:p.wait(timeout=3)
+        except subprocess.TimeoutExpired:p.kill();p.wait(timeout=3)
+
+def handle(req, usage=None, execution=None, cancel=None):
+    if req.get("version")!=1: raise ValueError("unsupported bridge version")
+    action=req.get("action")
+    if action=="detect_cli":
+        # Only resolve native executable paths; no process launch, auth or network.
+        send("cli_status",data={key:{"installed":bool(resolve())} for key,resolve in (("codex",resolve_codex),("antigravity-cli",resolve_agy))})
+        return
+    usage=usage or UsageManager()
+    slots=req.get("accounts",{"codex":"local-codex","antigravity-cli":"local-google"})
+    providers=req.get("providers",["codex","antigravity-cli"])
+    if not isinstance(providers,list) or any(x not in ("codex","antigravity-cli") for x in providers) or len(set(providers))!=len(providers):
+        raise ValueError("invalid providers")
+    if action in ("refresh","latest"):
+        result={}
+        for provider in providers:
+            account=slots[provider]
+            if action=="refresh": result[provider]=usage.refresh(provider,account,force=req.get("force") is True)
+            else:
+                snapshot=usage.latest(provider,account)
+                result[provider]={"status":"cached" if snapshot else "unavailable","snapshot":snapshot}
+        send("quotas",data=result)
+    elif action=="models":
+        send("models",provider=req["provider"],items=models(req["provider"]))
+    elif action=="history":
+        with usage.db() as c:
+            where=" OR ".join("(provider=? AND account=?)" for _ in providers)
+            args=[v for provider in providers for v in (provider,slots[provider])]
+            rows=c.execute("SELECT id FROM tasks WHERE "+where+" ORDER BY started_at DESC LIMIT 100",args).fetchall() if providers else []
+        send("history",items=[usage.get_task(r["id"]) for r in rows])
+    elif action=="run":
+        if req.get("approved") is not True: raise PermissionError("approval required")
+        manager=execution or ExecutionManager(usage)
+        result=manager.run(req["provider"],slots[req["provider"]],req.get("model"),req["prompt"],req["workspace"],approved=True,
+            timeout=req.get("timeout",120),cancel=cancel,emit=lambda e:send("execution",event=e))
+        send("report",job=result)
+    else: raise ValueError("unknown action")
+
+def read_request(read):
+    """Keep bytes already read after the first line for the control reader."""
+    pending=b""
+    while b"\n" not in pending:
+        block=read(4096)
+        if not block: raise EOFError("missing request")
+        pending+=block
+        if len(pending)>100000: raise ValueError("request too large")
+    line,rest=pending.split(b"\n",1)
+    return json.loads(line),rest
+
+def read_controls(read,pending,cancel):
+    try:
+        while True:
+            while b"\n" in pending:
+                line,pending=pending.split(b"\n",1)
+                try:
+                    if json.loads(line).get("action")=="cancel":cancel.set()
+                except (ValueError,AttributeError):pass
+            if len(pending)>8192: break
+            block=read(4096)
+            if not block: break
+            pending+=block
+    finally: cancel.set()
+
+def main():
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+        # Read from the same unbuffered pipe throughout; early cancel bytes cannot
+        # be hidden in a different Python buffered reader.
+        read=lambda size:os.read(sys.stdin.fileno(),size)
+        req,pending=read_request(read)
+        cancel=threading.Event()
+        if req.get("action")=="run":
+            if pending:
+                for line in pending.split(b"\n")[:-1]:
+                    try:
+                        if json.loads(line).get("action")=="cancel":cancel.set()
+                    except (ValueError,AttributeError):pass
+            threading.Thread(target=read_controls,args=(read,pending,cancel),daemon=True).start()
+        handle(req,cancel=cancel)
+        send("done")
+        return 0
+    except Exception as e:
+        send("error",reason=type(e).__name__)
+        return 2
+if __name__=="__main__":
+    sys.exit(main())

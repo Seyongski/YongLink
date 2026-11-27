@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "providers": [
+    {
+      "id": "codex",
+      "name": "Codex",
+      "company": "OpenAI",
+      "priority": 1,
+      "lifecycle": "active",
+      "enabled": true,
+      "adapter": "codex_app_server",
+      "auth_modes": [
+        "chatgpt_subscription",
+        "api_key"
+      ],
+      "quota_probe": "verified",
+      "execution_probe": "verified"
+    },
+    {
+      "id": "antigravity-cli",
+      "name": "Antigravity CLI",
+      "company": "Google",
+      "priority": 2,
+      "lifecycle": "active",
+      "enabled": true,
+      "adapter": "antigravity_cli",
+      "auth_modes": [
+        "google_account",
+        "gemini_api_key",
+        "enterprise_adc"
+      ],
+      "quota_probe": "verified",
+      "execution_probe": "verified"
+    },
+    {
+      "id": "gemini-cli",
+      "name": "Gemini CLI",
+      "company": "Google",
+      "priority": 3,
+      "lifecycle": "compatibility",
+      "enabled": true,
+      "adapter": "gemini_cli",
+      "auth_modes": [
+        "gemini_api_key",
+        "enterprise"
+      ],
+      "successor": "antigravity-cli",
+      "quota_probe": "pending",
+      "execution_probe": "pending"
+    },
+    {
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "company": "OpenAI",
+      "priority": 4,
+      "lifecycle": "active",
+      "enabled": true,
+      "adapter": "chatgpt_official",
+      "auth_modes": [
+        "official_mcp",
+        "eligible_subscription",
+        "api_key"
+      ],
+      "quota_probe": "pending",
+      "execution_probe": "pending"
+    },
+    {
+      "id": "claude-code",
+      "name": "Claude Code",
+      "company": "Anthropic",
+      "priority": 5,
+      "lifecycle": "active",
+      "enabled": false,
+      "adapter": "claude_cli",
+      "auth_modes": [
+        "eligible_subscription",
+        "api_key"
+      ],
+      "quota_probe": "pending",
+      "execution_probe": "pending"
+    }
+  ]
+}

@@ -1,28 +1,36 @@
 # YongLink
 
-Windows용 AI 작업 및 사용량 관리 애플리케이션입니다.
+Local-first, open-source AI workspace and usage monitor for Windows.
 
-## 다운로드
+YongLink is a Windows WPF / .NET desktop application with a Python backend. It connects explicitly authorized official AI clients, tracks reported usage and task tokens, and supports independent per-user installation.
 
-[GitHub Releases](https://github.com/Seyongski/YongLink/releases)
+## Features
 
-현재는 공개 배포 준비 단계이며 안정 버전은 아직 게시되지 않았습니다.
-서명과 보안 및 설치 검증을 완료한 파일만 릴리스에 제공할 예정입니다.
+- Codex and Antigravity CLI: installation detection, explicit account connection, official quota snapshots, model selection and task execution.
+- OpenAI usage card: Codex-reported remaining percentages and reset times, distinguished from ChatGPT-wide plan usage. ChatGPT direct plan integration is planned; no unsupported subscription quota estimates.
+- Usage history in local SQLite, mini monitor, local settings, and signed stable release update preparation.
+- First run has no connected AI; CLI login and credentials remain under the official clients' control.
 
-## 사용 환경
+## Build and test
 
-- Windows 11 x64
-- YongLink 자체에는 Python 및 .NET 런타임이 포함됩니다.
-- 사용하려는 AI 서비스의 공식 CLI와 사용자 계정 인증이 필요합니다.
-- 최초 실행 시 AI 서비스가 자동으로 연결되지 않습니다.
+Windows 11 x64, .NET 10 SDK and Python 3.14 are required for a development build. Official provider CLI installation and sign-in are separate. From the repository root:
 
-## 배포 정책
+```sh
+dotnet build desktop/YongLink.Desktop.csproj -c Release
+python -m unittest discover -s tests -v
+python desktop/launch_dev.py
+```
 
-설치형 EXE 및 포터블 ZIP, SHA-256 검증 파일과 버전별 변경 내역을 제공합니다.
-안정 버전 업데이트는 앱의 설정에서 확인할 수 있습니다.
-이 저장소는 배포 전용이며 개발 소스와 사용자 데이터는 게시하지 않습니다.
+Standalone packages: `python packaging/build_release.py --version 0.1.0-alpha.3` and `python packaging/build_installer.py --version 0.1.0-alpha.3 --compiler <ISCC.exe>`. Use a fresh version or a fresh build directory. The Windows runtime is bundled in the portable and installer builds; building requires the pinned official runtime packages.
 
-## 문의
+## Downloads and status
 
-문제 제보는 [Issues](https://github.com/Seyongski/YongLink/issues)를 이용해 주세요.
-API 키, 인증 정보, 개인 정보 또는 사용량 DB를 첨부하지 마세요.
+[GitHub Releases](https://github.com/Seyongski/YongLink/releases) — no approved stable binaries yet. Code-signing and final clean-machine validation remain pending. This repository provides the source; development snapshots are not approved stable releases.
+
+## Privacy and limitations
+
+Credentials, personal usage snapshots, local databases and build products are not part of the repository. Reported quota and token usage are not estimates of all ChatGPT activity. Check [ChatGPT usage settings](https://chatgpt.com/settings/usage) for plan and app limits. No silent API-key billing fallback.
+
+## License
+
+YongLink's original source is MIT-licensed (see [LICENSE](LICENSE)). Third-party artwork and runtime components remain under their respective licenses and notices. Provider names/logos identify third-party services and do not imply endorsement. Do not include keys, account details or usage databases in issue reports.

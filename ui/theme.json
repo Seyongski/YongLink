@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "name": "Midnight Navy",
+  "background": "#101B30",
+  "surface": "#192840",
+  "accent": "#38BDF8",
+  "primary": "#2563EB",
+  "text": "#E8F1FC",
+  "warning": "#FBBF24",
+  "limit": "#F87171",
+  "success": "#4ADE80",
+  "muted": "#94A3B8",
+  "border": "#354860"
+}
