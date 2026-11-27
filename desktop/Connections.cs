@@ -88,7 +88,7 @@ internal sealed partial class MainWindow
             actions.Children.Add(b);actions.Children.Add(install);
             DockPanel.SetDock(actions,Dock.Right);row.Children.Add(actions);row.Children.Add(ProviderLogo(id));
             var stateLabel=Label("미연결",11,"muted");connectionStates[id]=stateLabel;
-            row.Children.Add(Stack(Label(name,17),Label(id=="codex"?"OpenAI · 공식 Codex CLI":"Google · 공식 Antigravity CLI",11,"muted"),stateLabel));
+            row.Children.Add(Stack(Label(name,17),Label(id=="codex"?"OpenAI · 공식 Codex CLI":"Google · 공식 Antigravity CLI · 개인 Google AI 계정",11,"muted"),stateLabel));
             connectionCards.Children.Add(ProviderCard(row));
         }
         connectionCards.Children.Add(BuildChatGptConnection());

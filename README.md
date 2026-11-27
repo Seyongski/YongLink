@@ -37,4 +37,4 @@ YongLink's original source is MIT-licensed (see [LICENSE](LICENSE)). Third-party
 
 ## Local conversations
 
-Conversation history is stored encrypted for the current Windows user, separated by provider, account slot and workspace. Recent completed exchanges may be included in the next approved request within the input limit. Interrupted prompts can be restored manually; no automatic replay. Gemini CLI has a compatibility readiness card only; personal subscription access ended in June 2026 and actual key/enterprise execution is not enabled.
+Conversation history is stored encrypted for the current Windows user, separated by provider, account slot and workspace. Recent completed exchanges may be included in the next approved request within the input limit. Interrupted prompts can be restored manually; no automatic replay. Gemini CLI has a compatibility readiness card only; personal Google AI plan CLI access moved to Antigravity in June 2026. The card directs each user's Free/Pro/Ultra plan to the existing Antigravity connection. Separate Gemini CLI key/enterprise execution remains pending.
