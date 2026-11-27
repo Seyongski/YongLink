@@ -2,6 +2,10 @@
 
 Local-first, open-source AI workspace and usage monitor for Windows.
 
+[프로젝트 포트폴리오 · 개발 현황 (한국어)](docs/PROJECT_PORTFOLIO.md)
+
+**Development snapshot (2026-11-28):** 92/92 backend regression tests passed; WPF build and UI self-test passed. Live multi-provider collaboration and Gemini CLI runtime validation remain pending.
+
 YongLink is a Windows WPF / .NET desktop application with a Python backend. It connects explicitly authorized official AI clients, tracks reported usage and task tokens, and supports independent per-user installation.
 
 ## Features
