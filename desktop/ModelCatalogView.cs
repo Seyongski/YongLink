@@ -35,7 +35,7 @@ internal sealed partial class MainWindow
         }
         content.Children.Add(Label("추후 지원",12,"muted"));
         foreach(var id in new[]{"gemini-cli","claude-code"}){
-            var row=new DockPanel();var tag=Label("준비 중",11,"muted");DockPanel.SetDock(tag,Dock.Right);row.Children.Add(tag);row.Children.Add(ProviderLogo(id));row.Children.Add(Label(ProviderName(id),15));
+            var row=new DockPanel();var tag=Label(id=="gemini-cli"?"호환 검증 대기":"준비 중",11,"muted");DockPanel.SetDock(tag,Dock.Right);row.Children.Add(tag);row.Children.Add(ProviderLogo(id));row.Children.Add(Label(ProviderName(id),15));
             content.Children.Add(ProviderCard(row,10));
         }
         var outer=Card(Scroll(content));outer.Background=B("background");UpdateModelCards();return outer;

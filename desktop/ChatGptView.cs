@@ -135,16 +135,18 @@ internal sealed partial class MainWindow
     }
     async Task RunChatGpt(string input,string? mid){
         if(chatProfile==null||mid==null||!catalogs.GetValueOrDefault("chatgpt",new()).Any(m=>m.Id==mid)){status.Text="ChatGPT 계정 및 모델을 선택하세요.";return;}
-        if(MessageBox.Show(this,$"ChatGPT / {mid}\n현재 계정의 구독 사용량이 차감될 수 있습니다.\n텍스트 요청 1회를 실행할까요? (로컬 파일/도구 전송 없음)","실행 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        if(!PrepareConversation("chatgpt",input,out var context,out var candidate))return;
+        if(MessageBox.Show(this,$"ChatGPT / {mid}\n현재 계정의 구독 사용량이 차감될 수 있습니다.\n{ContextNotice(context)}\n텍스트 요청 1회를 실행할까요? (로컬 파일/도구 전송 없음)","실행 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        if(!StartConversation(candidate,input))return;
         var p=chatProfile;SetBusy(true);answer="";liveAnswer.Text="응답 대기 중…";liveAnswer.Visibility=Visibility.Visible;Append("나 · "+input);prompt.Clear();
         using var c=new CancellationTokenSource(TimeSpan.FromMinutes(3));chatCancel=c;var started=DateTimeOffset.UtcNow;
         ChatGptService.Result result=new("failed",new(),null);
-        try{result=await chatGpt.Run(p,mid,input,x=>{answer+=x;if(answer.Length>65536)answer=answer[^65536..];liveAnswer.Text=answer.Length>3000?answer[^3000..]:answer;},c.Token);status.Text=result.Error??"ChatGPT 공식 응답 완료";}
+        try{result=await chatGpt.Run(p,mid,context.Prompt,x=>{answer+=x;if(answer.Length>65536)answer=answer[^65536..];liveAnswer.Text=answer.Length>3000?answer[^3000..]:answer;},c.Token);status.Text=result.Error??"ChatGPT 공식 응답 완료";}
         catch(OperationCanceledException){result=new("cancelled",new(),null);status.Text="ChatGPT 요청 중단 · 사용량은 이미 발생했을 수 있음";}
         catch(ChatGptService.SafeError e){status.Text=e.Message;}
         catch(Exception){status.Text="ChatGPT 공식 응답 실패";}
         finally{
-            chatCancel=null;if(answer.Length>0)Append("ChatGPT · "+answer);liveAnswer.Text="";liveAnswer.Visibility=Visibility.Collapsed;
+            chatCancel=null;FinishConversation(result.Status);if(answer.Length>0)Append("ChatGPT · "+answer);liveAnswer.Text="";liveAnswer.Visibility=Visibility.Collapsed;
             try{
                 await bridge.CallAsync(new{version=1,action="record_chatgpt",account=ChatGptService.Slot(p),model=mid,started_at=started.ToString("O"),status=result.Status,tokens=result.Tokens},e=>{
                     if(Str(e,"type")=="report")ShowReport(Prop(e,"job"));

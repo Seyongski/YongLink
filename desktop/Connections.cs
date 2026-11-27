@@ -92,8 +92,10 @@ internal sealed partial class MainWindow
             connectionCards.Children.Add(ProviderCard(row));
         }
         connectionCards.Children.Add(BuildChatGptConnection());
+        panel.Children.Add(Label("호환 연동",12,"muted"));
+        panel.Children.Add(BuildGeminiCompatibility());
         panel.Children.Add(Label("추후 지원",12,"muted"));
-        foreach(var id in new[]{"gemini-cli","claude-code"}){var line=new DockPanel();var tag=Label("준비 중",11,"muted");DockPanel.SetDock(tag,Dock.Right);line.Children.Add(tag);line.Children.Add(ProviderLogo(id));var name=Label(ProviderName(id),15);name.VerticalAlignment=VerticalAlignment.Center;line.Children.Add(name);panel.Children.Add(ProviderCard(line,10));}
+        foreach(var id in new[]{"claude-code"}){var line=new DockPanel();var tag=Label("준비 중",11,"muted");DockPanel.SetDock(tag,Dock.Right);line.Children.Add(tag);line.Children.Add(ProviderLogo(id));var name=Label(ProviderName(id),15);name.VerticalAlignment=VerticalAlignment.Center;line.Children.Add(name);panel.Children.Add(ProviderCard(line,10));}
         panel.Children.Add(Btn("실행 경로 및 계정 슬롯 설정",()=>Navigate("설정")));
         var outer=Card(Scroll(panel));outer.Background=B("background");return outer;
     }

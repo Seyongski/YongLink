@@ -66,6 +66,9 @@ def handle(req, usage=None, execution=None, cancel=None):
         # Only resolve native executable paths; no process launch, auth or network.
         send("cli_status",data={key:{"installed":bool(resolve())} for key,resolve in (("codex",resolve_codex),("antigravity-cli",resolve_agy))})
         return
+    if action=="gemini_readiness":
+        from .gemini_compat import readiness
+        send("gemini_readiness",data=readiness());return
     usage=usage or UsageManager()
     if action=="record_chatgpt":
         record=usage.record_chatgpt(req["account"],req["model"],req["started_at"],req["status"],req["tokens"])

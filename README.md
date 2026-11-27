@@ -34,3 +34,7 @@ Credentials, personal usage snapshots, local databases and build products are no
 ## License
 
 YongLink's original source is MIT-licensed (see [LICENSE](LICENSE)). Third-party artwork and runtime components remain under their respective licenses and notices. Provider names/logos identify third-party services and do not imply endorsement. Do not include keys, account details or usage databases in issue reports.
+
+## Local conversations
+
+Conversation history is stored encrypted for the current Windows user, separated by provider, account slot and workspace. Recent completed exchanges may be included in the next approved request within the input limit. Interrupted prompts can be restored manually; no automatic replay. Gemini CLI has a compatibility readiness card only; personal subscription access ended in June 2026 and actual key/enterprise execution is not enabled.
