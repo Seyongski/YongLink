@@ -34,29 +34,32 @@ internal sealed class Bridge
         if (!p.Start()) throw new InvalidOperationException("Backend start failed");
         current=p;
         bool done=false;
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(execution?240:90));
         try {
-            var stderr=p.StandardError.ReadToEndAsync(); // drain; never display raw credentials/logs
+            var stderr=p.StandardError.BaseStream.CopyToAsync(Stream.Null,deadline.Token); // drain without retaining raw credentials/logs
             await inputGate.WaitAsync();
             try {
-                await p.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request));
-                await p.StandardInput.FlushAsync();
+                await p.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request).AsMemory(),deadline.Token);
+                await p.StandardInput.FlushAsync(deadline.Token);
                 if (!execution) p.StandardInput.Close();
             } finally { inputGate.Release(); }
             string? line;
-            while ((line=await p.StandardOutput.ReadLineAsync()) != null) {
+            while ((line=await p.StandardOutput.ReadLineAsync(deadline.Token)) != null) {
+                if(line.Length>1024*1024)throw new InvalidDataException("Backend event too large");
+                if(done)throw new InvalidDataException("Unexpected event after completion");
                 using var doc=JsonDocument.Parse(line);
                 var e=doc.RootElement;
                 if (e.GetProperty("type").GetString()=="done") done=true;
                 callback(e);
             }
-            await p.WaitForExitAsync();
+            await p.WaitForExitAsync(deadline.Token);
             await stderr;
             if (p.ExitCode!=0 || !done) throw new InvalidOperationException("Backend request failed");
         } finally {
             if (!p.HasExited) {
                 try { p.StandardInput.Close(); } catch (Exception) {}
                 try { await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
-                catch (Exception) { try { p.Kill(true); } catch (Exception) {} }
+                catch (Exception) { try { p.Kill(true); await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); } catch (Exception) {} }
             }
             current=null;
         }

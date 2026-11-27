@@ -17,6 +17,7 @@ import time
 import uuid
 
 from .provider_paths import resolve_agy, resolve_codex
+from .process_guard import WindowsJob, worker_lease
 from .usage_manager import UsageManager, TOKEN_FIELDS, token, now
 
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\Z")
@@ -117,18 +118,31 @@ def stop_process(p):
     except subprocess.TimeoutExpired: pass
 
 def run_process(args, prompt_input, workspace, timeout, cancel, parser, emit, *, env=None):
-    q=queue.Queue(maxsize=256)
+    if cancel.is_set():return "cancelled"
+    q=queue.Queue(maxsize=64)
     finished=threading.Event()
+    max_line=1024*1024
+    overflow=object()
     kwargs={"creationflags":subprocess.CREATE_NEW_PROCESS_GROUP} if os.name=="nt" else {"start_new_session":True}
     p=subprocess.Popen(args,cwd=workspace,env=subscription_env() if env is None else env,stdin=subprocess.PIPE if prompt_input is not None else subprocess.DEVNULL,
                        stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,encoding="utf-8",errors="replace",**kwargs)
+    try:job=WindowsJob(p)
+    except Exception:
+        stop_process(p)
+        if p.stdout:p.stdout.close()
+        if p.stdin:p.stdin.close()
+        return "failed"
     def put(value):
         while not finished.is_set():
             try: q.put(value,timeout=.1); return
             except queue.Full: pass
     def reader():
         try:
-            for line in p.stdout:
+            while not finished.is_set():
+                line=p.stdout.readline(max_line+1)
+                if not line:break
+                if len(line)>max_line:
+                    put(overflow);break
                 put(line)
         finally:
             p.stdout.close()
@@ -147,6 +161,7 @@ def run_process(args, prompt_input, workspace, timeout, cancel, parser, emit, *,
             try: line=q.get(timeout=.1)
             except queue.Empty: continue
             if line is None: break
+            if line is overflow:return "failed"
             try: event=json.loads(line)
             except ValueError: continue
             update=parser.feed(event)
@@ -160,6 +175,7 @@ def run_process(args, prompt_input, workspace, timeout, cancel, parser, emit, *,
         return "completed" if p.returncode==0 and parser.final is not None and not parser.failed else "failed"
     finally:
         finished.set()
+        job.close()
         stop_process(p)
         # Never wait indefinitely for a descendant retaining the pipe handle.
         reader_thread.join(timeout=1)
@@ -189,6 +205,10 @@ class ExecutionManager:
         out["usage_report"]=self.usage.get_task(out["usage_id"]) if out["usage_id"] else None
         return out
     def run(self,provider,account,model,prompt,workspace,*,approved=False,timeout=120,cancel=None,emit=None,job_id=None):
+        if approved is not True:raise PermissionError("explicit execution approval required")
+        with worker_lease(self.usage.path):
+            return self._run(provider,account,model,prompt,workspace,approved=approved,timeout=timeout,cancel=cancel,emit=emit,job_id=job_id)
+    def _run(self,provider,account,model,prompt,workspace,*,approved=False,timeout=120,cancel=None,emit=None,job_id=None):
         if approved is not True: raise PermissionError("explicit execution approval required")
         self.usage._validate(provider,account)
         args,stdin=build_command(provider,model,prompt,workspace,timeout)
@@ -222,15 +242,15 @@ class ExecutionManager:
                     status=self.runner(args,stdin,root,timeout,cancel,parser,notify)
                     if status not in ("completed","failed","cancelled"): status="failed"
                     if status=="failed": error="provider_failed_or_timeout"
-        except (OSError,RuntimeError,ValueError,subprocess.TimeoutExpired) as exc:
-            error=type(exc).__name__
+        except Exception as exc:
+            status="failed";error=type(exc).__name__
         except KeyboardInterrupt:
             status="cancelled"
         finally:
             if usage_id:
-                self._update(job_id,"finalizing",usage_id)
-                notify({"type":"status","status":"finalizing"})
                 try:
+                    self._update(job_id,"finalizing",usage_id)
+                    notify({"type":"status","status":"finalizing"})
                     self.usage.finish_task(usage_id,parser.final,status=status)
                 except Exception:
                     status="failed"; error="usage_finalization_failed"
@@ -239,7 +259,10 @@ class ExecutionManager:
         return self.get(job_id)
     def recover_interrupted(self,*,confirmed_no_worker=False):
         if confirmed_no_worker is not True: raise PermissionError("verify no active worker first")
-        # Explicit recovery only. Do not replay AI or invent a quota snapshot.
+        # Explicit recovery only. The lease also rejects recovery while a current worker holds it.
+        with worker_lease(self.usage.path):
+            return self._recover_rows()
+    def _recover_rows(self):
         with self.usage.db() as c:
             rows=c.execute("SELECT id,usage_id FROM execution_jobs WHERE status IN ('queued','running','finalizing')").fetchall()
             for row in rows:
