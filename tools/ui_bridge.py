@@ -73,6 +73,21 @@ def handle(req, usage=None, execution=None, cancel=None):
         if req.get("approved") is not True:raise PermissionError("explicit account check required")
         from .gemini_adapter import discover
         send("gemini_models",data=discover());return
+    if action=="code_snapshot":
+        from .code_candidate import snapshot
+        send("code_snapshot",data=snapshot(req["repository"],req["paths"]));return
+    if action=="code_candidate":
+        from .code_candidate import generate
+        send("code_candidate",data=generate(req["repository"],req["base"],req["edits"]));return
+    if action in ("candidate_prepare","candidate_review","candidate_merge"):
+        from .candidate_validation import prepare,review,merge
+        args=(req["repository"],req["candidate"],req["base"])
+        if action=="candidate_prepare":
+            if req.get("approved") is not True:raise PermissionError("approval required")
+            send(action,data=prepare(*args,req["python_runtime"],profile=req.get("profile","python"),dotnet_runtime=req.get("dotnet_runtime")));return
+        if action=="candidate_review":
+            send(action,data=review(*args,req["report"]));return
+        send(action,data=merge(*args,req["report"],approved=req.get("approved"),reviewed=req.get("reviewed"),expected_diff=req["sha256"],expected_report=req["report_sha256"]));return
     if action=="worktree_review":
         if req.get("approved") is not True:raise PermissionError("approval required")
         from .worktree_review import stage
