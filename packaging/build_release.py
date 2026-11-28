@@ -31,7 +31,7 @@ def copy_runtime_notices(stage):
     for key in deps["libraries"]:
         if not key.startswith("runtimepack."):continue
         package,version=key[len("runtimepack."):].split("/",1)
-        if package.lower() not in ("microsoft.netcore.app.runtime.win-x64","microsoft.windowsdesktop.app.runtime.win-x64"):continue
+        if package.lower() not in ("microsoft.netcore.app.runtime.win-x64","microsoft.windowsdesktop.app.runtime.win-x64","microsoft.aspnetcore.app.runtime.win-x64"):continue
         source=next((Path(folder)/package.lower()/version for folder in assets["packageFolders"] if (Path(folder)/package.lower()/version).is_dir()),None)
         if source is None:raise RuntimeError("runtime pack missing for notices")
         target=stage/"licenses"/package
@@ -41,7 +41,7 @@ def copy_runtime_notices(stage):
         if package.lower().startswith("microsoft.netcore") and not any("notice" in p.name.lower() for p in files):raise RuntimeError("core runtime third-party notice missing")
         for p in files:shutil.copy2(p,target/p.name)
         runtime_versions[package]=version
-    if len(runtime_versions)!=2:raise RuntimeError("expected both runtime packs")
+    if len(runtime_versions)!=3:raise RuntimeError("expected core, desktop and ASP.NET runtime packs")
     return runtime_versions
 
 def main():

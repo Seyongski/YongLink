@@ -17,6 +17,8 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    <Content Include="../mobile/*" Link="mobile/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
     <Resource Include="assets/YongLink.ico"/>
     <Content Include="assets/YongLink.ico" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="assets/providers/*" CopyToOutputDirectory="PreserveNewest"/>

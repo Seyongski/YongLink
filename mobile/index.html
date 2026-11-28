@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>YongLink Mobile</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body><main>
+<header><span class="mark">YL</span><div><h1>YongLink</h1><p>모바일 작업 연결</p></div><span id="connection" class="tag">미연결</span></header>
+<section id="login"><h2>PC 연결</h2><p>PC의 모바일 연동 화면에 표시된 접속 키를 입력하세요. 키는 브라우저 메모리에만 유지됩니다.</p><label for="key">접속 키</label><input id="key" type="password" autocomplete="off" spellcheck="false"><button id="connect">연결</button></section>
+<div id="workspace" hidden>
+<section><div class="line"><h2>PC 상태</h2><button id="disconnect" class="secondary">연결 해제</button></div><p id="pcState">확인 중</p><div id="providers"></div></section>
+<section><h2>새 AI 요청</h2><label for="model">공급자 · 모델</label><select id="model"></select><label for="prompt">요청 (최대 2,500자)</label><textarea id="prompt" maxlength="2500" rows="5" placeholder="AI에게 전달할 작업을 입력하세요."></textarea><p>PC에서 승인해야 실행됩니다. 기존 대화나 프로젝트 파일은 자동 전달하지 않습니다.</p><button id="send">PC에 요청 보내기</button></section>
+<section><h2>현재 모바일 작업</h2><p id="jobState">작업 없음</p><pre id="output"></pre><p id="usage"></p><button id="cancelJob" class="secondary" disabled>현재 요청 취소</button></section>
+</div><p id="message" role="status"></p><footer>Local-first · PC 승인 필수 · 사용량은 공식 응답 기준</footer></main></body></html>
