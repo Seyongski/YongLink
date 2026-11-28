@@ -4,7 +4,7 @@ Local-first, open-source AI workspace and usage monitor for Windows.
 
 [프로젝트 포트폴리오 · 개발 현황 (한국어)](docs/PROJECT_PORTFOLIO.md)
 
-**Development snapshot (2026-11-28):** 92/92 backend regression tests passed; WPF build and UI self-test passed. Live multi-provider collaboration and Gemini CLI runtime validation remain pending.
+**Development snapshot (2026-11-28):** 98/98 backend regression tests passed; WPF build and UI self-test passed. Live multi-provider collaboration and Gemini CLI runtime validation remain pending.
 
 YongLink is a Windows WPF / .NET desktop application with a Python backend. It connects explicitly authorized official AI clients, tracks reported usage and task tokens, and supports independent per-user installation.
 
@@ -50,3 +50,5 @@ Provider support does not depend on the developer purchasing a subscription. All
 Open AI 협업 (AI Collaboration), select distinct connected providers and their models, and save a task. The writer creates a draft, the independent reviewer critiques it, and the writer revises it. Each stage requires confirmation of the exact outgoing text, including any previous provider output. Local plans are encrypted with Windows DPAPI, and completed stages are not replayed on reopening. Failed or interrupted stages require a new explicit approval. Each stage links its own usage record.
 
 The current implementation is sequential and text-focused. It does not edit or merge project files, execute tests automatically, or schedule parallel agents. CLI stages use temporary working directories and the existing read-only/plan execution paths; these are not a complete security sandbox. Live multi-provider validation remains pending. Gemini CLI's live execution gate is unchanged.
+
+The collaboration page also supports a fixed two-branch DAG (solution and independent risk/test analysis followed by synthesis), quota-signal recommendations and attempt/reported-token stopping budgets. Parallel execution is limited to ChatGPT + Antigravity without a token stopping budget; live concurrency remains unverified. An explicitly approved text patch can be staged in a detached Git worktree for review without changing the original working tree. No automatic code execution, build, test, or merge is performed; use only trusted repositories.

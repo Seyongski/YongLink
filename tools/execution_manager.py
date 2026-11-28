@@ -105,7 +105,7 @@ def stop_process(p):
     if p.poll() is not None: return
     if os.name=="nt":
         try:
-            subprocess.run(["taskkill.exe","/PID",str(p.pid),"/T","/F"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5)
+            subprocess.run(["taskkill.exe","/PID",str(p.pid),"/T","/F"],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5)
         except (OSError,subprocess.TimeoutExpired): pass
     else:
         try: os.killpg(p.pid,signal.SIGTERM)
@@ -175,10 +175,11 @@ def run_process(args, prompt_input, workspace, timeout, cancel, parser, emit, *,
         return "completed" if p.returncode==0 and parser.final is not None and not parser.failed else "failed"
     finally:
         finished.set()
-        job.close()
+        drained=job.terminate_and_wait()
         stop_process(p)
         # Never wait indefinitely for a descendant retaining the pipe handle.
         reader_thread.join(timeout=1)
+        if not drained or p.poll() is None:raise RuntimeError("Process cleanup not confirmed")
 
 class ExecutionManager:
     def __init__(self, usage=None, runner=run_process, auth_check=preflight):

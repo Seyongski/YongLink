@@ -10,7 +10,7 @@ namespace YongLink;
 internal sealed partial class MainWindow
 {
     sealed record AgentChoice(string Provider,string Account,string? Model,string Label){public override string ToString()=>Label;}
-    sealed record AgentResult(string Status,string Text,string? UsageId);
+    sealed record AgentResult(string Status,string Text,string? UsageId,long? TotalTokens=null);
     bool AgentReady(AgentChoice a){
         if(!CanUse(a.Provider)||!accounts.TryGetValue(a.Provider,out var slot)||slot!=a.Account)return false;
         if(a.Provider=="chatgpt"&&(chatProfile==null||ChatGptService.Slot(chatProfile)!=slot||a.Model==null))return false;
@@ -19,9 +19,9 @@ internal sealed partial class MainWindow
     }
     async Task<AgentResult> ExecuteAgent(AgentChoice a,string input,string folder,Action<string> onText,CancellationToken ct){
         if(!AgentReady(a))return new("failed","",null);
-        string output="",outcome="interrupted";string? usageId=null;
+        string output="",outcome="interrupted";string? usageId=null;long? totalTokens=null;
         void Write(string value){output=value.Length>65536?value[^65536..]:value;onText(output);}
-        void Report(JsonElement job){outcome=Str(job,"status","failed");usageId=Str(Prop(job,"usage_report"),"id");ShowReport(job);}
+        void Report(JsonElement job){outcome=Str(job,"status","failed");usageId=Str(Prop(job,"usage_report"),"id");var t=Prop(Prop(Prop(job,"usage_report"),"usage"),"tokens");var total=Prop(t,"total_tokens");if(total.ValueKind==JsonValueKind.Number&&total.TryGetInt64(out long n)&&n>=0)totalTokens=n;ShowReport(job);}
         if(ct.IsCancellationRequested)return new("cancelled","",null);
         if(a.Provider=="chatgpt"){
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromMinutes(3));
@@ -30,9 +30,10 @@ internal sealed partial class MainWindow
             catch(OperationCanceledException){result=new(ct.IsCancellationRequested?"cancelled":"failed",new(),null);status.Text="ChatGPT 중단 또는 시간 초과";}
             catch(Exception){status.Text="ChatGPT 공식 응답 실패";}
             try{
-                await bridge.CallAsync(new{version=1,action="record_chatgpt",account=a.Account,model=a.Model,started_at=started.ToString("O"),status=result.Status,tokens=result.Tokens},e=>{if(Str(e,"type")=="report")Report(Prop(e,"job"));});
+                var accounting=new Bridge{Python=bridge.Python,Agy=bridge.Agy};
+                await accounting.CallAsync(new{version=1,action="record_chatgpt",account=a.Account,model=a.Model,started_at=started.ToString("O"),status=result.Status,tokens=result.Tokens},e=>{if(Str(e,"type")=="report")Report(Prop(e,"job"));});
             }catch(Exception){status.Text="공식 응답의 사용량 기록 실패";return new("interrupted",output,null);}
-            if(outcome!=result.Status)return new("interrupted",output,usageId);
+            if(outcome!=result.Status)return new("interrupted",output,usageId,totalTokens);
         }else{
             try{
                 var slots=new Dictionary<string,string>{{a.Provider,a.Account}};
@@ -52,6 +53,6 @@ internal sealed partial class MainWindow
                 },true);
             }catch(Exception){status.Text="실행 연결 실패 · 작업 이력 확인";outcome="interrupted";}
         }
-        return new(outcome is "completed" or "failed" or "cancelled"?outcome:"interrupted",output,usageId);
+        return new(outcome is "completed" or "failed" or "cancelled"?outcome:"interrupted",output,usageId,totalTokens);
     }
 }

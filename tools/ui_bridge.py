@@ -73,6 +73,12 @@ def handle(req, usage=None, execution=None, cancel=None):
         if req.get("approved") is not True:raise PermissionError("explicit account check required")
         from .gemini_adapter import discover
         send("gemini_models",data=discover());return
+    if action=="worktree_review":
+        if req.get("approved") is not True:raise PermissionError("approval required")
+        from .worktree_review import stage
+        digest=req.get("sha256")
+        if not isinstance(digest,str) or len(digest)!=64 or any(c not in "0123456789abcdef" for c in digest):raise ValueError("patch digest")
+        send("worktree_review",data=stage(req["repository"],req["patch"],approved=True,expected_sha256=digest));return
     usage=usage or UsageManager()
     if action=="record_chatgpt":
         record=usage.record_chatgpt(req["account"],req["model"],req["started_at"],req["status"],req["tokens"])

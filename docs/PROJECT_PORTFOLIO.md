@@ -80,3 +80,7 @@ Windows WPF Main Window / Mini Widget
 - [협업 화면](../desktop/CollaborationView.cs) / [협업 저장](../desktop/CollaborationStore.cs)
 - [Gemini 어댑터](../tools/gemini_adapter.py) / [안정화 테스트](../tests/test_execution_stability.py)
 - [README](../README.md) / [라이선스](../LICENSE)
+
+## T012 확장 (2026-11-28)
+
+고정 2분기 DAG와 결과 통합, ChatGPT+Antigravity에 제한한 병렬 실행 경로, 최근 공식 쿼터 기반 추천 및 요청 횟수/보고 토큰 중단선, 승인된 Git 패치의 detached worktree 적용을 추가했다. 실제 순차·병렬 실계정 실행, 동적 작업 분할, 격리 빌드/테스트/병합은 남아 있다. 전체 백엔드 회귀 98/98(57.002초), Worktree 6/6, WPF 빌드 오류·경고 0 및 100회 화면 전환/갱신 자체 검사(821 visuals) 통과. 이전 표의 92/92는 이전 기능 스냅샷의 검증 기록이다.
