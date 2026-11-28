@@ -39,3 +39,6 @@ desktop/.vs/
 # Protected local OAuth records and host identity (outside repository by default)
 *.dpapi
 host-id.txt
+
+mobile-app/**/bin/
+mobile-app/**/obj/

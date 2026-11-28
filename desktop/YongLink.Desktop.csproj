@@ -18,6 +18,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    <PackageReference Include="QRCoder" Version="1.9.0"/>
     <Content Include="../mobile/*" Link="mobile/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
     <Resource Include="assets/YongLink.ico"/>
     <Content Include="assets/YongLink.ico" CopyToOutputDirectory="PreserveNewest"/>

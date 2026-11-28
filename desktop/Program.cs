@@ -112,7 +112,7 @@ internal sealed partial class MainWindow : Window
             tray.ContextMenuStrip=menu;tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(ShowMain);
         }
         clock=new DispatcherTimer {Interval=TimeSpan.FromSeconds(1)};
-        clock.Tick+=(_,_)=>UpdateCountdowns();
+        clock.Tick+=(_,_)=>{UpdateCountdowns();RefreshPairing();};
         poll=new DispatcherTimer {Interval=TimeSpan.FromSeconds(5)};
         poll.Tick+=async(_,_)=>{if(RefreshPolicy.Due(IsVisible&&WindowState!=WindowState.Minimized,mini.IsVisible&&mini.WindowState!=WindowState.Minimized,working||refreshing||bridge.Running||mobileApproving||mobileChanging,linked.Count>0,Environment.TickCount64-lastRefreshAttempt,mainRefreshSeconds,miniRefreshSeconds))await Refresh(false);};
         if(!test) {
@@ -360,8 +360,11 @@ internal sealed partial class MainWindow : Window
     }
     public void SelfTest(){
         MobileServer.SelfTest();
+        MobileDevices.SelfTest();
+        MobileServer.DeviceHttpSelfTest();
         MobilePolicySelfTest();
         MobileViewSelfTest();
+        MobileJournalSelfTest();
         UpdateService.SelfTest();
         ChatGptService.SelfTest();
         ConversationStore.SelfTest();
@@ -428,7 +431,7 @@ internal sealed partial class MainWindow : Window
             ApplyCliDetection(detection.RootElement);
             if(connectButtons["codex"].Visibility!=Visibility.Visible||installButtons["codex"].Visibility!=Visibility.Collapsed||installButtons["antigravity-cli"].Visibility!=Visibility.Visible||connectButtons["antigravity-cli"].Visibility!=Visibility.Collapsed||linked.Count!=0)throw new Exception("CLI install state regression");
         }
-        File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"self-test-result.txt"),$"PASS: mobile loopback/auth/schema/origin, mobile request policy, DAG dependency/budget/parallel policy and quota advisory, collaboration encrypted plan/step gating/recovery/handoff, encrypted conversation storage/context/reopen/isolation, provider model catalog isolation/selection/disconnect, five provider logos, adaptive refresh policy, empty first run, connected-only display, disconnect, native WPF TextBox, Korean draft/caret, 100 view transitions, {controls} visuals stable, 100 quota renders, unknown tokens, managed heap before={before} after={GC.GetTotalMemory(true)}. Resize 900x590/1180x780; physical IME and cross-monitor DPI not verified.");
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"self-test-result.txt"),$"PASS: mobile device pairing/rotation/revoke, SignalR stream and revocation, journal/idempotency/owner/context/remote grant, mobile loopback/auth/schema/origin, mobile request policy, DAG dependency/budget/parallel policy and quota advisory, collaboration encrypted plan/step gating/recovery/handoff, encrypted conversation storage/context/reopen/isolation, provider model catalog isolation/selection/disconnect, five provider logos, adaptive refresh policy, empty first run, connected-only display, disconnect, native WPF TextBox, Korean draft/caret, 100 view transitions, {controls} visuals stable, 100 quota renders, unknown tokens, managed heap before={before} after={GC.GetTotalMemory(true)}. Resize 900x590/1180x780; physical IME and cross-monitor DPI not verified.");
         exiting=true;mini.Close();Close();
     }
     static int VisualCount(DependencyObject root){int n=1;for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)n+=VisualCount(VisualTreeHelper.GetChild(root,i));return n;}

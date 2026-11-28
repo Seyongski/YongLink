@@ -262,7 +262,7 @@ internal sealed partial class MainWindow
         System.Text.Json.JsonElement Make(double remaining,DateTimeOffset observed,DateTimeOffset reset)=>System.Text.Json.JsonSerializer.SerializeToElement(new{status="fresh",snapshot=new{observed_at=observed.ToString("O"),buckets=new[]{new{remaining,reset_at=reset.ToString("O")}}}});
         if(QuotaSignal(Make(5,now,now.AddHours(1)),now).Rank!=2||QuotaSignal(Make(70,now,now.AddHours(1)),now).Rank!=0||QuotaSignal(Make(70,now.AddMinutes(-10),now.AddHours(1)),now).Rank!=1||QuotaSignal(Make(70,now,now.AddSeconds(-1)),now).Rank!=1||QuotaSignal(default,now).Rank!=1)throw new Exception("quota advisory");
     }
-    async Task NextCollaboration(){
+    async Task NextCollaboration(string? mobileDigest=null){
         if(working||refreshing||bridge.Running||collaboration==null)return;
         var ready=CollaborationStore.Ready(collaboration);if(ready.Length==0)return;
         int[] indices=ParallelAllowed(collaboration,ready)?ready:new[]{ready[0]};
@@ -270,10 +270,14 @@ internal sealed partial class MainWindow
         if(steps.Any(s=>!AgentReady(s.Agent))){status.Text="계획에 저장된 동일 공급자·계정·모델 연결 필요";return;}
         string[] payloads;
         try{payloads=indices.Select(i=>CollaborationStore.Prompt(collaboration,i)).ToArray();}catch(Exception){status.Text="전달 문맥 초과 또는 중단 상태 · 계획 확인";return;}
+        if(mobileDigest!=null){
+            if(!MobileIdle()||CollaborationDigest(collaboration,indices,payloads)!=mobileDigest||steps.Any(s=>!AgentReady(s.Agent)))return;
+        }else{
         var preview=new TextBox{Text=string.Join("\n\n==========\n",steps.Select((s,k)=>s.Step.Role+" · "+s.Agent.Label+"\n"+payloads[k])),IsReadOnly=true,Height=300};StyleBox(preview,true);
         var dialog=new Window{Title="협업 전송 승인",Owner=this,Width=620,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=B("background"),Foreground=B("text"),ShowInTaskbar=false};
         bool approved=false;dialog.Content=Card(Stack(Label(indices.Length==2?"독립 단계 2개 병렬 실행":"협업 단계 실행",18),Label("아래 전체 텍스트가 표시된 공급자에게 전송됩니다. 사용량 발생 가능. 실패 후 재실행은 새 요청입니다. 토큰 중단선은 응답 후 관측 기준이며 절대 상한이 아닙니다.",12,"muted"),preview,Btn("표시된 요청 전송 승인",()=>{approved=true;dialog.Close();},true),Btn("취소",()=>dialog.Close())));dialog.ShowDialog();
         if(!approved||steps.Any(s=>!AgentReady(s.Agent)))return;
+        }
         var stream=new Dictionary<int,string>();
         try{
             collaboration=collaborationStore.BeginBatch(collaboration,indices);
