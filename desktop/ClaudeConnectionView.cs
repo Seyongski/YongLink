@@ -12,7 +12,7 @@ internal sealed partial class MainWindow
     bool claudeExecutionReady;
     FrameworkElement BuildClaudeConnection(){
         var head=new DockPanel();
-        head.Children.Add(Label("Claude Code",17));
+        head.Children.Add(ProviderLogo("claude-code"));head.Children.Add(Label("Claude Code",17));
         claudeReadiness.Text="설치 및 Console API 인증 확인 필요";claudeReadiness.Foreground=B("muted");claudeReadiness.TextWrapping=TextWrapping.Wrap;
         StyleButton(claudeConnect,"연결",true);claudeConnect.Click+=async(_,_)=>await ToggleClaude();
         StyleButton(claudeCheck,"설치·인증 준비 확인");claudeCheck.Click+=async(_,_)=>await CheckClaude();
@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
     }
     async Task LoadClaudeModels(bool connect=false){
         if(working||refreshing||bridge.Running||detectingCli||(!connect&&!linked.Contains("claude-code")))return;
-        if(MessageBox.Show(this,"현재 환경의 ANTHROPIC_API_KEY로 Anthropic Console 공식 모델 목록을 조회합니다. AI 추론은 하지 않습니다. 환경 변수 설정 변경 후 앱을 다시 시작하세요. CLI 실행 검증 전에는 실행할 수 없습니다.","Claude 모델 조회",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        if(ThemedDialog(this,"현재 환경의 ANTHROPIC_API_KEY로 Anthropic Console 공식 모델 목록을 조회합니다. AI 추론은 하지 않습니다. 환경 변수 설정 변경 후 앱을 다시 시작하세요. CLI 실행 검증 전에는 실행할 수 없습니다.","Claude 모델 조회",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         refreshing=true;SetBusy(false);
         try{
             await bridge.CallAsync(new{version=1,action="claude_models",approved=true},e=>{

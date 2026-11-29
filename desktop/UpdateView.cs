@@ -24,12 +24,12 @@ internal sealed partial class MainWindow
             var c=await UpdateService.Check(check.Token);
             if(c==null){updateStatus.Text="현재 설치 버전보다 새로운 공개 안정 버전이 없습니다. ("+UpdateService.Current+")";return;}
             updateStatus.Text="새 버전 "+c.Version;
-            if(MessageBox.Show(this,"YongLink "+c.Version+" 설치 파일을 다운로드하시겠습니까?\n검증 후 폴더를 열며 자동 설치하지 않습니다.","업데이트",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            if(ThemedDialog(this,"YongLink "+c.Version+" 설치 파일을 다운로드하시겠습니까?\n검증 후 폴더를 열며 자동 설치하지 않습니다.","업데이트",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
             using var download=new CancellationTokenSource(TimeSpan.FromMinutes(10));
             var progress=new Progress<string>(s=>updateStatus.Text=s);
             string file=await Task.Run(()=>UpdateService.Download(c,download.Token,progress));
             updateStatus.Text="서명·해시 검증 완료. 트레이에서 YongLink를 종료한 뒤 설치 파일을 실행하세요.";
-            MessageBox.Show(this,updateStatus.Text,"업데이트 준비 완료",MessageBoxButton.OK,MessageBoxImage.Information);
+            ThemedDialog(this,updateStatus.Text,"업데이트 준비 완료",MessageBoxButton.OK,MessageBoxImage.Information);
             Process.Start(new ProcessStartInfo("explorer.exe"){Arguments="/select,\""+file+"\"",UseShellExecute=true});
         }catch(InvalidOperationException e){updateStatus.Text=e.Message;}
         catch(Exception){updateStatus.Text="업데이트 확인 또는 검증 실패. 자동 설치하지 않았습니다.";}

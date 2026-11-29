@@ -70,18 +70,16 @@ internal sealed partial class MainWindow : Window
     private readonly string settingsPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"YongLink","desktop-settings.json");
     private sealed record ModelItem(string Id,string Name) { public override string ToString()=>Name; }
     private sealed record HistoryItem(string Caption,JsonElement Report) { public override string ToString()=>Caption; }
-    private sealed record Settings(string Python,string Agy,string Workspace,string CodexSlot,string GoogleSlot,string Subscription,bool Topmost,string[]? LinkedProviders=null,int MainRefreshSeconds=60,int MiniRefreshSeconds=180,string? ChatGptSlot=null);
+    private sealed record Settings(string Python,string Agy,string Workspace,string CodexSlot,string GoogleSlot,string Subscription,bool Topmost,string[]? LinkedProviders=null,int MainRefreshSeconds=60,int MiniRefreshSeconds=180,string? ChatGptSlot=null,string Theme="dark");
 
     public MainWindow(bool test,bool restoreSingleChatGpt=false)
     {
         testing=test;
-        using(var d=JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"ui","theme.json"))))
-            foreach(var p in d.RootElement.EnumerateObject())
-                if(p.Value.ValueKind==JsonValueKind.String && p.Value.GetString()!.StartsWith("#"))
-                    colors[p.Name]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(p.Value.GetString()!)!);
+        if(!test)try{using var pref=JsonDocument.Parse(File.ReadAllText(settingsPath));themeMode=Str(pref.RootElement,"Theme","dark")=="light"?"light":"dark";}catch(Exception){}
+        RestoreTheme();LoadPalette(themeMode);
         InitAppearance();
         Title="YongLink"; Width=1180; Height=780; MinWidth=850; MinHeight=570;
-        Background=B("background"); Foreground=B("text"); FontFamily=new FontFamily("Segoe UI, Malgun Gothic"); FontSize=13;
+        Background=B("background"); Foreground=B("text"); FontFamily=UiFont; FontSize=14; UseLayoutRounding=true; SnapsToDevicePixels=true;
         WindowStartupLocation=WindowStartupLocation.CenterScreen;
         TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
         workspace.Text=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
@@ -97,7 +95,7 @@ internal sealed partial class MainWindow : Window
         ApplySettings(false);
         Chrome(this,false);Content=Frame(this,BuildMain(),false);
         mini=new Window { Title="YongLink · Mini",Width=365,Height=480,MinWidth=310,MinHeight=220,ResizeMode=ResizeMode.CanResizeWithGrip,
-            Background=B("background"),Foreground=B("text"),FontFamily=FontFamily,FontSize=12,Topmost=top,ShowInTaskbar=false,
+            Background=B("background"),Foreground=B("text"),FontFamily=FontFamily,FontSize=13,UseLayoutRounding=true,SnapsToDevicePixels=true,Topmost=top,ShowInTaskbar=false,
             WindowStartupLocation=WindowStartupLocation.Manual };
         mini.Left=SystemParameters.WorkArea.Right-mini.Width-14; mini.Top=SystemParameters.WorkArea.Bottom-mini.Height-14;
         Chrome(mini,true);mini.Content=Frame(mini,BuildMini(),true);miniTask.Text="최근 작업 없음";
@@ -121,20 +119,29 @@ internal sealed partial class MainWindow : Window
         quotaDirty=true;RenderQuotas();SetBusy(false);
     }
     Brush B(string name)=>colors[name];
-    TextBlock Label(string text,double size=13,string color="text")=>new(){Text=text,FontSize=size,Foreground=B(color),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,2,0,4)};
+    TextBlock Label(string text,double size=13,string color="text")=>new(){Text=text,FontSize=size,Foreground=B(color),TextWrapping=TextWrapping.Wrap,FontWeight=size>=17?FontWeights.SemiBold:FontWeights.Normal,Margin=new Thickness(0,3,0,6)};
     Button Btn(string text,Action action,bool primary=false) {var b=new Button();StyleButton(b,text,primary);b.Click+=(_,_)=>action();return b;}
     void StyleButton(Button b,string text,bool primary=false) {
-        b.Content=text;b.Background=B(primary?"primary":"surface");b.Foreground=B("text");b.BorderBrush=Brushes.Transparent;b.BorderThickness=new Thickness(0);b.Padding=new Thickness(12,8,12,8);b.Margin=new Thickness(3);b.Cursor=Cursors.Hand;
+        b.Content=text;b.Background=B(primary?"primary":"surface");b.Foreground=B(primary?"onPrimary":"text");b.BorderBrush=primary?Brushes.Transparent:B("border");b.BorderThickness=new Thickness(1);b.Padding=new Thickness(12,8,12,8);b.Margin=new Thickness(2);b.FontWeight=FontWeights.Medium;b.MinHeight=32;b.Cursor=Cursors.Hand;
     }
     void StyleBox(TextBox t,bool multi=false) {
-        t.Background=B("background");t.Foreground=B("text");t.CaretBrush=B("accent");t.BorderBrush=B("border");t.Padding=new Thickness(9);
+        t.Background=B("raised");t.Foreground=B("text");t.CaretBrush=B("accent");t.BorderBrush=B("border");t.Padding=new Thickness(12,10,12,10);
         t.Margin=new Thickness(0,4,0,8);t.AcceptsReturn=multi;t.TextWrapping=multi?TextWrapping.Wrap:TextWrapping.NoWrap;
         t.VerticalScrollBarVisibility=multi?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled;
         InputMethod.SetIsInputMethodEnabled(t,true);
     }
-    Border Card(UIElement child)=>new(){Background=B("surface"),BorderBrush=B("border"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(11),Padding=new Thickness(15),Margin=new Thickness(4),Child=child};
+    Border Card(UIElement child)=>new(){Background=B("surface"),BorderBrush=B("border"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(20),Margin=new Thickness(0),Child=child};
     StackPanel Stack(params UIElement[] children){var s=new StackPanel();foreach(var c in children)s.Children.Add(c);return s;}
-    ScrollViewer Scroll(UIElement child)=>new(){Content=child,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+    ScrollViewer Scroll(UIElement child){
+        var inset=new Border{Child=child};
+        var viewer=new ScrollViewer{Content=inset,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        // Reserve a little breathing space only while the native scrollbar is visible.
+        var style=new Style(typeof(Border));
+        style.Setters.Add(new Setter(Border.PaddingProperty,new Thickness(0)));
+        var visible=new DataTrigger{Binding=new System.Windows.Data.Binding("ComputedVerticalScrollBarVisibility"){Source=viewer},Value=Visibility.Visible};
+        visible.Setters.Add(new Setter(Border.PaddingProperty,new Thickness(0,0,8,0)));style.Triggers.Add(visible);inset.Style=style;
+        return viewer;
+    }
     static void Put(Grid grid,UIElement e,int row,int col=0){Grid.SetRow(e,row);Grid.SetColumn(e,col);grid.Children.Add(e);}
     static string Str(JsonElement e,string key,string fallback="")=>e.ValueKind==JsonValueKind.Object&&e.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString()!:fallback;
     static JsonElement Prop(JsonElement e,string key)=>e.ValueKind==JsonValueKind.Object&&e.TryGetProperty(key,out var v)?v:default;
@@ -143,27 +150,38 @@ internal sealed partial class MainWindow : Window
 
     UIElement BuildMain()
     {
-        var root=new Grid {Margin=new Thickness(12)};
-        root.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});root.RowDefinitions.Add(new RowDefinition());root.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
-        var header=new DockPanel{Margin=new Thickness(5,0,5,8)};
-        mainConnection.FontSize=11;mainConnection.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(mainConnection,Dock.Right);header.Children.Add(mainConnection);
-        header.Children.Add(Label("WORKSPACE  /  AI ORCHESTRATION",11,"muted"));Put(root,header,0);
-        var body=new Grid();body.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(172),MinWidth=140});body.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(5)});body.ColumnDefinitions.Add(new ColumnDefinition {MinWidth=290});body.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(5)});body.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(305),MinWidth=225});
-        var nav=Stack(Btn("+  새 작업",NewConversation,true),Label("WORKSPACE",10,"muted"));
-        foreach(var n in new[]{"대시보드","채팅","작업 관리","사용량","AI 연결","AI 모델","AI 협업","모바일 연동","설정"}){string key=n;var symbols=new Dictionary<string,string>{{"대시보드","◫"},{"채팅","◌"},{"작업 관리","☷"},{"사용량","▥"},{"AI 연결","↔"},{"AI 모델","▤"},{"AI 협업","⇄"},{"모바일 연동","▯"},{"설정","⚙"}};var b=Btn(symbols[key]+"   "+key,()=>Navigate(key));b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Padding=new Thickness(10,10,10,10);navButtons[key]=b;nav.Children.Add(b);}
-        Put(body,Card(nav),0,0);
+        var root=new Grid {Margin=new Thickness(0)};
+        root.RowDefinitions.Add(new RowDefinition());root.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
+        var body=new Grid();
+        body.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(192),MinWidth=154});
+        body.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(4)});
+        body.ColumnDefinitions.Add(new ColumnDefinition {MinWidth=290});
+        body.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(4)});
+        body.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(290),MinWidth=220});
+        sidebarColumn=body.ColumnDefinitions[0];
+        sidebarToggle=Btn("«   사이드바 접기",()=>ToggleSidebar());sidebarToggle.ToolTip="사이드바 접기";
+        sidebarNew=Btn("+  새 작업",NewConversation,true);sidebarNew.ToolTip="새 작업";System.Windows.Automation.AutomationProperties.SetName(sidebarNew,"새 작업");
+        var navHead=Label("워크스페이스",11,"muted");sidebarHeadings.Add(navHead);
+        var nav=Stack(sidebarToggle,navHead,sidebarNew);
+        foreach(var n in new[]{"대시보드","채팅","작업 관리","사용량","AI 연결","AI 모델","AI 협업","모바일 연동","설정"}){
+            if(n=="AI 연결"||n=="설정"){nav.Children.Add(new Border{Height=1,Background=B("border"),Margin=new Thickness(8,14,8,10)});var heading=Label(n=="설정"?"환경":"에이전트",11,"muted");sidebarHeadings.Add(heading);nav.Children.Add(heading);}
+            string key=n;var b=Btn(key,()=>Navigate(key));b.Content=NavigationContent(key);b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Padding=new Thickness(10,9,10,9);b.BorderThickness=new Thickness(0);b.Background=B("sidebar");System.Windows.Automation.AutomationProperties.SetName(b,key);b.ToolTip=key;navButtons[key]=b;nav.Children.Add(b);
+        }
+        Put(body,new Border{Background=B("sidebar"),Padding=new Thickness(12,20,12,12),Child=Scroll(nav)},0,0);
         var center=new Grid();
         foreach(var (name,element) in new (string,FrameworkElement)[]{("채팅",BuildChat()),("대시보드",BuildDashboard()),("작업 관리",BuildHistory()),("사용량",BuildUsage()),("AI 연결",BuildConnections()),("AI 모델",BuildModelCatalog()),("AI 협업",BuildCollaboration()),("모바일 연동",BuildMobile()),("설정",BuildSettings())})
         {pages[name]=element;center.Children.Add(element);}
-        Put(body,center,0,2);
-        foreach(int col in new[]{1,3})Put(body,new GridSplitter{Width=5,HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Background=B("border"),ResizeDirection=GridResizeDirection.Columns,ResizeBehavior=GridResizeBehavior.PreviousAndNext,ShowsPreview=true},0,col);
+        center.Margin=new Thickness(16,16,16,12);Put(body,center,0,2);
+        foreach(int col in new[]{1,3}){var splitter=new GridSplitter{Width=5,HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Background=B("background"),ResizeDirection=GridResizeDirection.Columns,ResizeBehavior=GridResizeBehavior.PreviousAndNext,ShowsPreview=true};if(col==1)sidebarSplitter=splitter;Put(body,splitter,0,col);}
+        ApplySidebar();
         StyleButton(refresh,"사용량 새로고침");refresh.Click+=async(_,_)=>await Refresh(true);
         refreshInfo.FontSize=10;refreshInfo.Foreground=B("muted");refreshInfo.TextWrapping=TextWrapping.Wrap;
-        var right=Stack(Label("AI Usage Monitor",17),Label("공식 잔여량 · 연결된 서비스",11,"muted"),refreshInfo,refresh,quotaPanel,Label("최근 작업",15),deltaText);
+        mainConnection.FontSize=12;mainConnection.Foreground=B("muted");
+        var right=Stack(Label("사용량 모니터",18),mainConnection,Label("공식 잔여량 · 연결된 서비스",12,"muted"),refreshInfo,refresh,quotaPanel,Label("최근 작업",16),deltaText);
         usageDetail.Header="토큰 사용량 상세";usageDetail.Foreground=B("accent");usageDetail.Content=tokenText;usageDetail.IsExpanded=false;tokenText.Foreground=B("text");miniTokens.Foreground=B("text");right.Children.Add(usageDetail);
-        Put(body,Card(Scroll(right)),0,4);
-        Put(root,body,1);
-        status.Foreground=B("muted");status.Text="준비 중";status.Margin=new Thickness(4,7,4,0);Put(root,status,2);
+        Put(body,new Border{Background=B("sidebar"),Padding=new Thickness(16,20,14,12),Child=Scroll(right)},0,4);
+        Put(root,body,0);
+        status.Foreground=B("muted");status.Text="준비 중";status.TextWrapping=TextWrapping.Wrap;status.Margin=new Thickness(0);System.Windows.Automation.AutomationProperties.SetName(status,"작업 알림");Put(root,new Border{Background=B("sidebar"),BorderBrush=B("border"),BorderThickness=new Thickness(0,1,0,0),Padding=new Thickness(14,8,14,8),Child=status},1);
         Navigate("대시보드");return root;
     }
     FrameworkElement BuildChat()
@@ -179,18 +197,18 @@ internal sealed partial class MainWindow : Window
         StyleButton(loadModels,"모델 조회");loadModels.Click+=async(_,_)=>await LoadModels();
         Put(selector,provider,0,0);Put(selector,model,0,1);Put(selector,loadModels,0,2);controls.Children.Add(selector);controls.Children.Add(BuildConversationBar());UpdateModels();
         Put(g,controls,0);
-        StyleBox(transcript,true);transcript.IsReadOnly=true;transcript.IsUndoEnabled=false;transcript.Text="YongLink에 오신 것을 환영합니다.\nAI 연결에서 서비스를 추가한 뒤 작업을 시작하세요. 완료된 대화 문맥은 같은 공급자·계정·작업 폴더에서만 사용합니다.";
-        Put(g,transcript,1);
-        StyleBox(prompt,true);System.Windows.Automation.AutomationProperties.SetName(prompt,"AI 요청 입력");System.Windows.Automation.AutomationProperties.SetName(transcript,"대화 내용");prompt.MinHeight=90;prompt.MaxHeight=180;prompt.MaxLength=8000;
+        StyleBox(transcript,true);transcript.Background=B("surface");transcript.BorderThickness=new Thickness(0);transcript.FontSize=15;transcript.Padding=new Thickness(4,14,4,14);transcript.IsReadOnly=true;transcript.IsUndoEnabled=false;transcript.Text="YongLink에 오신 것을 환영합니다.\nAI 연결에서 서비스를 추가한 뒤 작업을 시작하세요. 완료된 대화 문맥은 같은 공급자·계정·작업 폴더에서만 사용합니다.";
+        Put(g,BuildChatDocument(),1);
+        StyleBox(prompt,true);prompt.FontSize=15;prompt.BorderThickness=new Thickness(0);prompt.Background=B("raised");System.Windows.Automation.AutomationProperties.SetName(prompt,"AI 요청 입력");System.Windows.Automation.AutomationProperties.SetName(transcript,"대화 내용");prompt.MinHeight=90;prompt.MaxHeight=180;prompt.MaxLength=8000;
         // Native TextBox owns the IME composition. No watermark overlay, no TextChanged rewriting,
         // and no Enter shortcut that could submit an unfinished Korean composition.
         liveAnswer.Foreground=B("accent");liveAnswer.TextWrapping=TextWrapping.Wrap;liveAnswer.MaxHeight=100;liveAnswer.Visibility=Visibility.Collapsed;
         var bottom=Stack(liveAnswer,Label("요청을 입력하세요 (Enter: 줄바꿈 / 실행 버튼으로 전송)",11,"muted"),prompt);
         var bar=new DockPanel();var rb=new StackPanel{Orientation=Orientation.Horizontal};
-        StyleButton(run,"실행",true);run.Click+=async(_,_)=>await RunTask();StyleButton(cancel,"취소");cancel.Click+=async(_,_)=>await CancelTask();
+        StyleButton(run,"↑  실행",true);run.Click+=async(_,_)=>await RunTask();StyleButton(cancel,"취소");cancel.Click+=async(_,_)=>await CancelTask();
         rb.Children.Add(run);rb.Children.Add(cancel);DockPanel.SetDock(rb,Dock.Right);bar.Children.Add(rb);
-        state.Foreground=B("muted");state.VerticalAlignment=VerticalAlignment.Center;bar.Children.Add(state);bottom.Children.Add(bar);
-        Put(g,bottom,2);return Card(g);
+        state.Foreground=B("muted");state.VerticalAlignment=VerticalAlignment.Center;bar.Children.Add(ActivityView());bottom.Children.Add(bar);
+        Put(g,new Border{Background=B("raised"),BorderBrush=B("border"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(10),Padding=new Thickness(12),Child=bottom},2);return Card(g);
     }
     FrameworkElement BuildDashboard()=>BuildDashboardNew();
     FrameworkElement BuildHistory(){
@@ -205,7 +223,7 @@ internal sealed partial class MainWindow : Window
         foreach(var t in new[]{workspace,python,agy,codexSlot,googleSlot,subscription})StyleBox(t);
         foreach(var c in new[]{mainRefreshChoice,miniRefreshChoice}){c.ItemsSource=RefreshPolicy.Choices.Select(x=>new ModelItem(x.ToString(),$"{x/60}분")).ToArray();c.Margin=new Thickness(0,3,0,8);c.SelectedIndex=0;}
         mainRefreshChoice.SelectedIndex=Array.IndexOf(RefreshPolicy.Choices,mainRefreshSeconds);miniRefreshChoice.SelectedIndex=Array.IndexOf(RefreshPolicy.Choices,miniRefreshSeconds);
-        return Card(Scroll(Stack(Label("설정",22),Label("작업 폴더"),workspace,Btn("폴더 찾아보기",()=>{using var f=new Forms.FolderBrowserDialog();if(f.ShowDialog()==Forms.DialogResult.OK)workspace.Text=f.SelectedPath;}),
+        return Card(Scroll(Stack(Label("설정",24),BuildThemeSettings(),Label("작업 폴더"),workspace,Btn("폴더 찾아보기",()=>{using var f=new Forms.FolderBrowserDialog();if(f.ShowDialog()==Forms.DialogResult.OK)workspace.Text=f.SelectedPath;}),
             Label("Python 실행 파일 (PATH 또는 직접 경로)"),python,Label("Antigravity CLI 경로 (비우면 자동 탐색)"),agy,
             Label("Codex 로컬 계정 슬롯"),codexSlot,Label("Antigravity 로컬 계정 슬롯"),googleSlot,Label("계정 변경 시 새 슬롯을 지정하세요. 실제 계정 ID 자동 검증은 아직 지원하지 않습니다.",11,"warning"),
             Label("자동 사용량 조회 · 메인 화면"),mainRefreshChoice,Label("자동 사용량 조회 · 미니 위젯"),miniRefreshChoice,Label("숨김·최소화 시 자동 조회 중지 / 작업 전후 즉시 조회",11,"muted"),Label("구독 / 다음 결제일 (수동 메모)"),subscription,Btn("설정 저장",()=>{if(working||refreshing||bridge.Running){status.Text="작업 종료 후 저장하세요.";return;}ApplySettings(true);}),Label("계정 정보·API 키는 이곳에 입력하지 마세요.",11,"muted"),BuildUpdateSettings())));
@@ -213,13 +231,13 @@ internal sealed partial class MainWindow : Window
     UIElement BuildMini()
     {
         var g=new Grid{Margin=new Thickness(9)};g.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});g.RowDefinitions.Add(new RowDefinition());g.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-        var head=new DockPanel{Margin=new Thickness(3,3,3,9)};DockPanel.SetDock(miniConnection,Dock.Right);head.Children.Add(miniConnection);head.Children.Add(Label("AI USAGE MONITOR",11,"muted"));Put(g,head,0);
-        var recent=Stack(Label("최근 AI 작업",11,"muted"),miniState,miniTask);
+        var head=new DockPanel{Margin=new Thickness(3,3,3,9)};DockPanel.SetDock(miniConnection,Dock.Right);head.Children.Add(miniConnection);head.Children.Add(Stack(Label("사용량 모니터",18),Label("공식 잔여량 · 연결 서비스",11,"muted")));Put(g,head,0);
+        miniState.FontWeight=FontWeights.SemiBold;miniState.Foreground=B("accent");miniTask.TextWrapping=TextWrapping.Wrap;var recent=Stack(Label("최근 AI 작업",12,"muted"),miniState,miniTask);
         miniUsageDetail.Header="토큰 사용량 상세";miniUsageDetail.Foreground=B("accent");miniUsageDetail.Content=miniTokens;recent.Children.Add(miniUsageDetail);
         Put(g,Scroll(Stack(miniQuota,SoftCard(recent,9))),1);
-        var row=new DockPanel{Margin=new Thickness(0,8,0,0)};var r=Btn("⟳",async()=>await Refresh(true));r.ToolTip="갱신";DockPanel.SetDock(r,Dock.Right);row.Children.Add(r);row.Children.Add(Btn("메인 작업공간 열기  ↗",ShowMain,true));Put(g,row,2);return g;
+        var row=new DockPanel{Margin=new Thickness(0,8,0,0)};var r=Btn("⟳",async()=>await Refresh(true));r.ToolTip="사용량 새로고침";System.Windows.Automation.AutomationProperties.SetName(r,"사용량 새로고침");DockPanel.SetDock(r,Dock.Right);row.Children.Add(r);row.Children.Add(Btn("메인 작업공간 열기  ↗",ShowMain,true));Put(g,row,2);return g;
     }
-    void Navigate(string target){page=target;foreach(var p in pages)p.Value.Visibility=p.Key==target?Visibility.Visible:Visibility.Collapsed;foreach(var b in navButtons)b.Value.Background=B(b.Key==target?"border":"surface");if(target=="AI 모델")UpdateModelCards();if(target=="채팅")UpdateConversationControls();if(target=="AI 연결"&&!testing)_=DetectCli();}
+    void Navigate(string target){page=target;foreach(var p in pages)p.Value.Visibility=p.Key==target?Visibility.Visible:Visibility.Collapsed;foreach(var b in navButtons){b.Value.Background=B(b.Key==target?"selected":"sidebar");b.Value.Foreground=B(b.Key==target?"accent":"text");}if(target=="AI 모델")UpdateModelCards();if(target=="채팅")UpdateConversationControls();if(target=="AI 연결"&&!testing)_=DetectCli();}
     void ShowMini(){mini.Show();Hide();mini.Activate();}
     void ShowMain(){mini.Hide();Show();WindowState=WindowState.Normal;Activate();}
     void OnClosing(object? sender,CancelEventArgs e){if(exiting)return;e.Cancel=true;ShowMini();}
@@ -236,12 +254,12 @@ internal sealed partial class MainWindow : Window
         bool changed=accounts["codex"]!=codexSlot.Text.Trim()||accounts["antigravity-cli"]!=googleSlot.Text.Trim();
         bridge.Python=python.Text.Trim();bridge.Agy=agy.Text.Trim();accounts["codex"]=codexSlot.Text.Trim();accounts["antigravity-cli"]=googleSlot.Text.Trim();
         subscriptionText.Text=string.IsNullOrWhiteSpace(subscription.Text)?"미등록":subscription.Text;
-        if(changed&&save){linked.Remove("codex");linked.Remove("antigravity-cli");quotas.Clear();modelDrafts.Clear();foreach(var id in supported)catalogs[id]=new(){new("","기본 모델")};quotaDirty=true;historyText.Text="계정 슬롯 변경됨 · 다시 조회";historyList.ItemsSource=null;deltaText.Text="";tokenText.Text="";miniTokens.Text="";lastReport="";miniTask.Text="";lastTaskSummary="최근 작업 없음";}
+        if(changed&&save){linked.Remove("codex");linked.Remove("antigravity-cli");quotas.Clear();modelDrafts.Clear();foreach(var id in supported)catalogs[id]=new(){new("","기본 모델")};quotaDirty=true;historyText.Text="계정 슬롯 변경됨 · 다시 조회";historyList.ItemsSource=null;deltaText.Text="";tokenText.Text="";miniTokens.Text="";lastReport="";miniTask.Text="";lastTaskSummary="최근 작업 없음";tokenChart.Children.Clear();tokenChart.Visibility=Visibility.Collapsed;}
         if(save){if(mainRefreshChoice.SelectedItem is ModelItem m&&int.TryParse(m.Id,out int ms))mainRefreshSeconds=RefreshPolicy.Validated(ms,60);if(miniRefreshChoice.SelectedItem is ModelItem n&&int.TryParse(n.Id,out int ns))miniRefreshSeconds=RefreshPolicy.Validated(ns,180);UpdateProviderSelection();SaveSettings();quotaDirty=true;RenderQuotas();SetBusy(false);status.Text="설정 저장 완료";}
     }
     void SaveSettings(){
         if(testing)return;
-        try{Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);var temp=settingsPath+".tmp";File.WriteAllText(temp,JsonSerializer.Serialize(new Settings(bridge.Python,bridge.Agy,workspace.Text,accounts["codex"],accounts["antigravity-cli"],subscription.Text,mini.Topmost,CliLinkedIds(),mainRefreshSeconds,miniRefreshSeconds,savedChatSlot)));File.Move(temp,settingsPath,true);}
+        try{Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);var temp=settingsPath+".tmp";File.WriteAllText(temp,JsonSerializer.Serialize(new Settings(bridge.Python,bridge.Agy,workspace.Text,accounts["codex"],accounts["antigravity-cli"],subscription.Text,mini.Topmost,CliLinkedIds(),mainRefreshSeconds,miniRefreshSeconds,savedChatSlot,themeMode)));File.Move(temp,settingsPath,true);}
         catch(Exception){status.Text="설정 저장 실패";}
     }
     string SelectedProvider()=>provider.SelectedItem as string??"";
@@ -296,7 +314,7 @@ internal sealed partial class MainWindow : Window
             }
             var q=quotas.GetValueOrDefault(id);string st=Str(q,"status","unavailable");var snap=Prop(q,"snapshot");
             foreach(var (panel,kind) in views){
-                var block=new StackPanel();var title=new DockPanel();var tag=Label(st=="fresh"||st=="cached"?"● 연결됨":"● 재조회 필요",10,st=="fresh"||st=="cached"?"success":"warning");DockPanel.SetDock(tag,Dock.Right);title.Children.Add(tag);var name=Label(ProviderName(id),14);name.FontWeight=FontWeights.SemiBold;title.Children.Add(name);block.Children.Add(title);
+                var block=new StackPanel();var title=new DockPanel();var tag=Label(st=="fresh"||st=="cached"?"● 연결됨":"● 재조회 필요",10,st=="fresh"||st=="cached"?"success":"warning");DockPanel.SetDock(tag,Dock.Right);title.Children.Add(tag);title.Children.Add(ProviderLogo(id,26));var name=Label(ProviderName(id),14);name.FontWeight=FontWeights.SemiBold;title.Children.Add(name);block.Children.Add(title);
                 foreach(var bucket in Arr(Prop(snap,"buckets"))){
                     string pool=Str(bucket,"label",Str(bucket,"pool"));var value=Prop(bucket,"remaining");var reset=Str(bucket,"reset_at");
                     DateTimeOffset? time=DateTimeOffset.TryParse(reset,out var v)?v:null;
@@ -325,8 +343,8 @@ internal sealed partial class MainWindow : Window
             var delta=t.Value-DateTimeOffset.UtcNow;p.Value.Text=delta.TotalSeconds<=0?"초기화 시각 도달 · 다시 조회":$"리셋 {Math.Floor(delta.TotalDays)}일 {delta.Hours:00}:{delta.Minutes:00}:{delta.Seconds:00}";
         }
     }
-    void SetBusy(bool running){working=running;run.IsEnabled=!working&&!refreshing&&CanUse(SelectedProvider())&&(SelectedProvider()!="gemini-cli"||geminiExecutionReady)&&(SelectedProvider()!="claude-code"||claudeExecutionReady);cancel.IsEnabled=working;provider.IsEnabled=!working&&!refreshing&&linked.Count>0;model.IsEnabled=provider.IsEnabled;loadModels.IsEnabled=provider.IsEnabled;refresh.IsEnabled=!working&&!refreshing&&linked.Count>0;foreach(var b in connectButtons.Values)b.IsEnabled=!working&&!refreshing&&!detectingCli;foreach(var b in installButtons.Values)b.IsEnabled=!working&&!refreshing&&!detectingCli;detectButton.IsEnabled=!working&&!refreshing&&!detectingCli;state.Text=working?"실행 중":"준비";miniState.Text=state.Text;UpdateChatButtons();UpdateModelCards();UpdateConversationControls();UpdateGeminiControls();UpdateClaudeControls();UpdateCollaborationControls();UpdateMobileControls();}
-    void Append(string text){transcript.AppendText("\n"+text);if(transcript.Text.Length>120000){transcript.Text=transcript.Text[^100000..];}transcript.ScrollToEnd();}
+    void SetBusy(bool running){working=running;run.IsEnabled=!working&&!refreshing&&CanUse(SelectedProvider())&&(SelectedProvider()!="gemini-cli"||geminiExecutionReady)&&(SelectedProvider()!="claude-code"||claudeExecutionReady);cancel.IsEnabled=working;provider.IsEnabled=!working&&!refreshing&&linked.Count>0;model.IsEnabled=provider.IsEnabled;loadModels.IsEnabled=provider.IsEnabled;refresh.IsEnabled=!working&&!refreshing&&linked.Count>0;foreach(var b in connectButtons.Values)b.IsEnabled=!working&&!refreshing&&!detectingCli;foreach(var b in installButtons.Values)b.IsEnabled=!working&&!refreshing&&!detectingCli;detectButton.IsEnabled=!working&&!refreshing&&!detectingCli;state.Text=working?"실행 중":refreshing?"조회 중":"준비";UpdateActivity(state.Text);UpdateChatButtons();UpdateModelCards();UpdateConversationControls();UpdateGeminiControls();UpdateClaudeControls();UpdateCollaborationControls();UpdateMobileControls();}
+    void Append(string text)=>AddChat(text);
     async Task RunTask(){
         if(working||refreshing||bridge.Running)return;string input=prompt.Text;
         if(string.IsNullOrWhiteSpace(input)){status.Text="요청을 입력하세요.";return;}
@@ -336,18 +354,18 @@ internal sealed partial class MainWindow : Window
         if(id=="gemini-cli"&&(!geminiExecutionReady||mid==null)){status.Text="Gemini CLI 실행 격리 검증 또는 모델 선택 필요";return;}
         if(id is not ("gemini-cli" or "claude-code")&&!Directory.Exists(workspace.Text)){status.Text="작업 폴더 확인 필요";return;}
         if(!PrepareConversation(id,input,out var context,out var candidate))return;
-        if(MessageBox.Show(this,$"{id} / {mid??"기본 모델"}\n현재 인증 계정의 사용량이 차감될 수 있습니다.\n{ContextNotice(context)}\n{(id is "gemini-cli" or "claude-code"?"API 사용 비용이 발생할 수 있습니다. 텍스트 요청을 승인하시겠습니까?":"읽기 전용/Plan 작업을 승인하시겠습니까?")}","실행 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        if(ThemedDialog(this,$"{id} / {mid??"기본 모델"}\n현재 인증 계정의 사용량이 차감될 수 있습니다.\n{ContextNotice(context)}\n{(id is "gemini-cli" or "claude-code"?"API 사용 비용이 발생할 수 있습니다. 텍스트 요청을 승인하시겠습니까?":"읽기 전용/Plan 작업을 승인하시겠습니까?")}","실행 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         if(!StartConversation(candidate,input))return;
-        SetBusy(true);answer="";liveAnswer.Text="응답 대기 중…";liveAnswer.Visibility=Visibility.Visible;Append("나 · "+input);prompt.Clear();status.Text="작업 시작";
+        SetBusy(true);answer="";UpdateActivity("응답 대기 중");liveAnswer.Text="응답 대기 중…";liveAnswer.Visibility=Visibility.Visible;Append("나 · "+input);prompt.Clear();status.Text="작업 시작";
         string outcome="interrupted";
         using var c=new System.Threading.CancellationTokenSource();chatCancel=c;
         try{
-            var result=await ExecuteAgent(new(id,accounts[id],mid,id),context.Prompt,workspace.Text,x=>{answer=x;liveAnswer.Text=x.Length>3000?x[^3000..]:x;},c.Token);
+            var result=await ExecuteAgent(new(id,accounts[id],mid,id),context.Prompt,workspace.Text,x=>{answer=x;UpdateActivity("응답 생성 중");liveAnswer.Text=x.Length>3000?x[^3000..]:x;},c.Token);
             outcome=result.Status;answer=result.Text;
         }catch(Exception){status.Text="실행 실패 · 저장된 요청 확인";}
         finally{chatCancel=null;FinishConversation(outcome);if(answer.Length>0)Append(id+" · "+answer);liveAnswer.Text="";liveAnswer.Visibility=Visibility.Collapsed;SetBusy(false);await Refresh(false);await History();}
     }
-    async Task CancelTask(){if(!working)return;cancel.IsEnabled=false;status.Text="취소 요청 중 · 최종화 대기";if(chatCancel!=null){chatCancel.Cancel();return;}await bridge.CancelAsync();}
+    async Task CancelTask(){if(!working)return;cancel.IsEnabled=false;UpdateActivity("취소 요청 중");status.Text="취소 요청 중 · 최종화 대기";if(chatCancel!=null){chatCancel.Cancel();return;}await bridge.CancelAsync();}
     void ShowReport(JsonElement job){
         string id=Str(job,"provider");var report=Prop(job,"usage_report");var u=Prop(report,"usage");var tokens=Prop(u,"tokens");
         lastTaskSummary=id+" / "+Str(job,"model","기본 모델")+" · "+Str(job,"status");miniTask.Text=lastTaskSummary;
@@ -355,7 +373,7 @@ internal sealed partial class MainWindow : Window
         deltaText.Text=lastTaskSummary+"\n"+string.Join("\n",rows)+(id is "chatgpt" or "gemini-cli" or "claude-code"?"\n공식 구독 잔여량 비교 미제공":"\n계정 관측 변화량 (작업 단독 귀속 아님)");
         tokenText.Text=string.Join("\n",new[]{("입력","input_tokens"),("출력","output_tokens"),("추론","thinking_tokens"),("캐시 읽기","cache_read_tokens"),("공급자 총합","total_tokens")}.Select(x=>x.Item1+": "+Number(Prop(tokens,x.Item2))));
         if(id=="claude-code")tokenText.Text+="\n캐시 생성 입력: "+Number(Prop(u,"cache_creation_input_tokens"))+"\n입력: 캐시 제외 공식 값";
-        lastReport=tokenText.Text;miniTokens.Text=lastReport;miniTask.Text=lastTaskSummary+"\n"+string.Join(" / ",rows);
+        RenderTokenChart(tokens);lastReport=tokenText.Text;miniTokens.Text=lastReport;miniTask.Text=lastTaskSummary+"\n"+string.Join(" / ",rows);
     }
     async Task History(){
         if(working||refreshing||bridge.Running)return;if(linked.Count==0){ClearReport();return;}refreshing=true;SetBusy(false);
@@ -399,7 +417,7 @@ internal sealed partial class MainWindow : Window
         }
 
         Show();UpdateLayout();
-        if(providerLogos.Count!=4||providerLogos.Values.Any(x=>x.Width<=0||x.Height<=0))throw new Exception("provider artwork missing");
+        if(providerLogos.Count!=5||providerLogos.Values.Any(x=>x.Width<=0||x.Height<=0))throw new Exception("provider artwork missing");
         if(!RefreshPolicy.Due(true,false,false,true,60000,60,180)||RefreshPolicy.Due(true,false,false,true,59999,60,180)||RefreshPolicy.Due(false,true,false,true,179999,60,180)||!RefreshPolicy.Due(false,true,false,true,180000,60,180)||RefreshPolicy.Due(false,false,false,true,999999,60,180)||RefreshPolicy.Due(true,false,true,true,999999,60,180)||RefreshPolicy.Due(true,false,false,false,999999,60,180)||RefreshPolicy.Validated(0,180)!=180)throw new Exception("refresh policy regression");
         if(linked.Count!=0||provider.Items.Count!=0||run.IsEnabled||resetLabels.Count!=0)throw new Exception("first run must be empty");if(modelCards.Count!=5||modelCards.Values.Any(x=>x.Use.IsEnabled||x.Picker.Visibility!=Visibility.Collapsed))throw new Exception("model catalog first-run state");
         linked.Add("codex");linked.Add("chatgpt");catalogs["codex"]=new(){new("","기본 모델"),new("fixture-codex","Codex fixture")};catalogs["chatgpt"]=new(){new("fixture-chat","Chat fixture")};
@@ -420,6 +438,19 @@ internal sealed partial class MainWindow : Window
         if(modelCards.Values.Any(x=>x.Use.IsEnabled||x.Picker.Items.Count!=0))throw new Exception("model catalog disconnect");
         Navigate("채팅");prompt.Text="안녕하세요 한글 조합 테스트\n다음 줄";prompt.CaretIndex=4;string draft=prompt.Text;
         for(int i=0;i<3;i++){foreach(var key in pages.Keys){Navigate(key);UpdateLayout();}Navigate("채팅");ShowMini();ShowMain();UpdateLayout();}
+        ThemeSelfTest(draft);
+        ScrollDesignSelfTest();
+        PolishSelfTest(draft);
+        // WPF lazily materializes controls when the first narrow layout is measured.
+        // Warm the exact navigation/resize sequence before checking accumulation.
+        int stabilized=-1;
+        for(int pass=0;pass<3;pass++){
+            Navigate("설정");Navigate("작업 관리");Navigate("AI 모델");Navigate("AI 협업");Navigate("모바일 연동");Navigate("채팅");ShowMini();ShowMain();
+            Width=900;Height=590;UpdateLayout();Width=1180;Height=780;UpdateLayout();
+            int current=VisualCount(this);
+            if(pass==2&&stabilized!=current)throw new Exception("visual warm-up did not stabilize");
+            stabilized=current;
+        }
         prompt.CaretIndex=4;int controls=VisualCount(this);long before=GC.GetTotalMemory(true);
         for(int i=0;i<100;i++){Navigate("설정");Navigate("작업 관리");Navigate("AI 모델");Navigate("AI 협업");Navigate("모바일 연동");Navigate("채팅");ShowMini();ShowMain();}
         Width=900;Height=590;UpdateLayout();Width=1180;Height=780;UpdateLayout();GC.Collect();GC.WaitForPendingFinalizers();GC.Collect();
@@ -442,7 +473,7 @@ internal sealed partial class MainWindow : Window
             ApplyCliDetection(detection.RootElement);
             if(connectButtons["codex"].Visibility!=Visibility.Visible||installButtons["codex"].Visibility!=Visibility.Collapsed||installButtons["antigravity-cli"].Visibility!=Visibility.Visible||connectButtons["antigravity-cli"].Visibility!=Visibility.Collapsed||linked.Count!=0)throw new Exception("CLI install state regression");
         }
-        File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"self-test-result.txt"),$"PASS: mobile device pairing/rotation/revoke, SignalR stream and revocation, journal/idempotency/owner/context/remote grant, mobile loopback/auth/schema/origin, mobile request policy, DAG dependency/budget/parallel policy and quota advisory, collaboration encrypted plan/step gating/recovery/handoff, encrypted conversation storage/context/reopen/isolation, provider model catalog isolation/selection/disconnect, five provider identities (four logos and neutral Claude badge), adaptive refresh policy, empty first run, connected-only display, disconnect, native WPF TextBox, Korean draft/caret, 100 view transitions, {controls} visuals stable, 100 quota renders, unknown tokens, managed heap before={before} after={GC.GetTotalMemory(true)}. Resize 900x590/1180x780; physical IME and cross-monitor DPI not verified.");
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"self-test-result.txt"),$"PASS: sidebar layout/draft, safe Markdown/code, official token graph, activity states, dialog default denial, keyboard focus traversal, slim native scrollbars, content gutter, both themes and scrolling, Pretendard Korean glyph/semibold, 10 live theme switches and palette contrast, mobile device pairing/rotation/revoke, SignalR stream and revocation, journal/idempotency/owner/context/remote grant, mobile loopback/auth/schema/origin, mobile request policy, DAG dependency/budget/parallel policy and quota advisory, collaboration encrypted plan/step gating/recovery/handoff, encrypted conversation storage/context/reopen/isolation, provider model catalog isolation/selection/disconnect, five provider artwork identities, adaptive refresh policy, empty first run, connected-only display, disconnect, native WPF TextBox, Korean draft/caret, 100 view transitions, {controls} visuals stable, 100 quota renders, unknown tokens, managed heap before={before} after={GC.GetTotalMemory(true)}. Resize 900x590/1180x780; physical IME and cross-monitor DPI not verified.");
         exiting=true;mini.Close();Close();
     }
     static int VisualCount(DependencyObject root){int n=1;for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)n+=VisualCount(VisualTreeHelper.GetChild(root,i));return n;}

@@ -68,3 +68,7 @@ The MAUI app under `mobile-app/YongLink.Mobile` adds device-scoped QR enrollment
 ### Claude Code integration preview (T014)
 
 Claude Code has an opt-in Console API-key model catalog and a fixture-tested native CLI stream adapter. Production execution remains disabled pending official executable and isolation qualification. No third-party Claude subscription OAuth, credential collection or automatic billing fallback. The official CLI login is managed by the user outside YongLink. Actual model queries/inference and quota reporting have not been verified. See [T014 Claude Code](docs/T014_CLAUDE_CODE.md).
+
+### Desktop design refresh (T015)
+
+Charcoal and porcelain themes, embedded Pretendard (OFL), collapsible navigation, slim scrollbars, role-based chat with basic safe Markdown/code display, provider cards, official token comparison and themed approvals. WPF self-tests and the final Python regression passed. Physical IME/DPI/mouse and accessibility testing remain; this is a development preview, not a signed release. See [T015 UI redesign](docs/T015_UI_REDESIGN.md).

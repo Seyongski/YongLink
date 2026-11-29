@@ -21,9 +21,11 @@
     <PackageReference Include="QRCoder" Version="1.9.0"/>
     <Content Include="../mobile/*" Link="mobile/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
     <Resource Include="assets/YongLink.ico"/>
+    <Resource Include="assets/fonts/*.ttf"/>
+    <Content Include="assets/fonts/OFL-Pretendard.txt;assets/fonts/source.json" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="assets/YongLink.ico" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="assets/providers/*" CopyToOutputDirectory="PreserveNewest"/>
-    <Content Include="../ui/theme.json" Link="ui/theme.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../ui/theme*.json" Link="ui/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../tools/*.py" Link="tools/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../providers/catalog.json" Link="providers/catalog.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -35,8 +35,8 @@ internal sealed partial class MainWindow
     }
     void NewConversation(){
         if(working||refreshing||bridge.Running)return;
-        if(!string.IsNullOrWhiteSpace(prompt.Text)&&MessageBox.Show(this,"입력 중인 초안을 지우고 새 대화를 시작할까요? 저장된 대화는 유지됩니다.","새 대화",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
-        conversation=null;transcript.Text="새 대화 · 이전 문맥을 전송하지 않습니다.";prompt.Clear();UpdateConversationControls();Navigate("채팅");prompt.Focus();
+        if(!string.IsNullOrWhiteSpace(prompt.Text)&&ThemedDialog(this,"입력 중인 초안을 지우고 새 대화를 시작할까요? 저장된 대화는 유지됩니다.","새 대화",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+        conversation=null;ResetChat("새 대화 · 이전 문맥을 전송하지 않습니다.");prompt.Clear();UpdateConversationControls();Navigate("채팅");prompt.Focus();
     }
     void OpenConversation(){
         if(working||refreshing||bridge.Running)return;
@@ -49,13 +49,13 @@ internal sealed partial class MainWindow
             ConversationStore.Session? chosen=null;var open=Btn("선택 대화 열기",()=>{if(list.SelectedItem is ConversationChoice x){chosen=x.Session;dialog.Close();}},true);
             dialog.Content=Card(Stack(Label("저장 대화",20),Label("현재 공급자 · 계정 · 작업 폴더만 표시",11,"muted"),list,open,Btn("취소",()=>dialog.Close())));
             dialog.ShowDialog();if(chosen==null)return;
-            if(!string.IsNullOrWhiteSpace(prompt.Text)&&MessageBox.Show(this,"현재 입력 중인 초안을 지우고 저장 대화를 열까요?","대화 열기",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+            if(!string.IsNullOrWhiteSpace(prompt.Text)&&ThemedDialog(this,"현재 입력 중인 초안을 지우고 저장 대화를 열까요?","대화 열기",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
             conversation=chosen;prompt.Clear();RenderConversation();UpdateConversationControls();status.Text="저장 대화 열기 완료 · 자동 요청 없음";
         }catch(Exception){status.Text="저장 대화 읽기 실패";}
     }
     void RenderConversation(){
         if(conversation==null)return;
-        transcript.Text="저장 대화 · "+conversation.Title;
+        ResetChat("저장 대화 · "+conversation.Title);
         foreach(var t in conversation.Turns.TakeLast(100)){
             Append("나 · "+t.Request);
             if(t.Answer.Length>0)Append(ProviderName(conversation.Provider)+" · "+t.Answer);
@@ -66,7 +66,7 @@ internal sealed partial class MainWindow
         if(working||refreshing||bridge.Running||conversation==null)return;
         try{if(!ConversationScope(SelectedProvider()))return;}catch(Exception){status.Text="작업 폴더 확인 필요";return;}
         var t=conversation.Turns.LastOrDefault();if(t==null||t.Status=="completed")return;
-        if(MessageBox.Show(this,"중단된 요청을 입력창에 복원합니다. 재실행하면 새로운 요청과 사용량이 발생할 수 있습니다. 자동 실행하지 않습니다.","요청 복원",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+        if(ThemedDialog(this,"중단된 요청을 입력창에 복원합니다. 재실행하면 새로운 요청과 사용량이 발생할 수 있습니다. 자동 실행하지 않습니다.","요청 복원",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
         try{
             if(t.Status=="pending")conversation=conversationStore.Finish(conversation,t.Answer,"interrupted");
             prompt.Text=t.Request;prompt.CaretIndex=prompt.Text.Length;RenderConversation();UpdateConversationControls();status.Text="요청 복원 완료 · 직접 실행하세요.";
@@ -84,7 +84,7 @@ internal sealed partial class MainWindow
     bool StartConversation(ConversationStore.Session candidate,string input){
         try{
             bool changed=conversation?.Id!=candidate.Id;conversation=conversationStore.Begin(candidate,input);
-            if(changed)transcript.Text="새 대화 · "+ProviderName(candidate.Provider);
+            if(changed)ResetChat("새 대화 · "+ProviderName(candidate.Provider));
             return true;
         }catch(Exception){status.Text="대화 저장 실패 · AI 요청을 보내지 않았습니다.";return false;}
     }

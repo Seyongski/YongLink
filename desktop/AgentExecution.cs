@@ -46,7 +46,7 @@ internal sealed partial class MainWindow
                     if(Str(e,"type")!="execution")return;
                     var ev=Prop(e,"event");
                     switch(Str(ev,"type")){
-                        case "status":state.Text=Str(ev,"status");miniState.Text=state.Text;status.Text=state.Text;break;
+                        case "status":state.Text=Str(ev,"status");UpdateActivity(state.Text switch{"running"=>"실행 중","completed"=>"완료","failed"=>"실패","cancelled"=>"취소됨",_=>"작업 상태 확인"});status.Text=state.Text;break;
                         case "message":Write(Str(ev,"text"));break;
                         case "text_delta":Write(output+Str(ev,"text"));break;
                         case "progress":status.Text="실행 중 · "+Str(ev,"phase");break;

@@ -73,7 +73,7 @@ internal sealed partial class MainWindow
     }
     async Task LoadGeminiModels(bool connect=false){
         if(working||refreshing||bridge.Running||detectingCli||(!connect&&!linked.Contains("gemini-cli")))return;
-        if(MessageBox.Show(this,"현재 환경의 GEMINI_API_KEY로 Google 공식 모델 목록을 조회합니다. AI 추론은 하지 않습니다. 환경 변수 설정 변경 후 앱을 다시 시작하세요. CLI 실행 검증 전에는 실행할 수 없습니다.","Gemini 모델 조회",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        if(ThemedDialog(this,"현재 환경의 GEMINI_API_KEY로 Google 공식 모델 목록을 조회합니다. AI 추론은 하지 않습니다. 환경 변수 설정 변경 후 앱을 다시 시작하세요. CLI 실행 검증 전에는 실행할 수 없습니다.","Gemini 모델 조회",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         refreshing=true;SetBusy(false);
         try{
             await bridge.CallAsync(new{version=1,action="gemini_models",approved=true},e=>{

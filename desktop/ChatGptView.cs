@@ -36,6 +36,7 @@ internal sealed partial class MainWindow
         bool on=linked.Contains("chatgpt");
         chatToggle.Content=chatAuthBusy?"로그인 취소":on?"연결 해제":"연결";
         chatToggle.Background=B(on||chatAuthBusy?"background":"primary");
+        chatToggle.Foreground=B(on||chatAuthBusy?"text":"onPrimary");
         chatToggle.IsEnabled=chatAuthBusy||(!working&&!refreshing&&!bridge.Running&&!detectingCli);
         chatConnectionStatus.Text=chatAuthBusy?"● 인증 진행 중":on?"● 연결됨":"미연결";
         chatConnectionStatus.Foreground=B(chatAuthBusy?"warning":on?"success":"muted");
@@ -87,7 +88,7 @@ internal sealed partial class MainWindow
     async Task ConnectChatGpt(ChatGptService.Profile? selected){
         if(working||refreshing||bridge.Running||chatAuthBusy)return;
         if(selected==null||selected.Refresh==""){
-            if(MessageBox.Show(this,"OpenAI 공식 브라우저 로그인과 구독 사용 동의를 진행합니다.\n일반 API 과금 전환 없음.","ChatGPT 연결",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            if(ThemedDialog(this,"OpenAI 공식 브라우저 로그인과 구독 사용 동의를 진행합니다.\n일반 API 과금 전환 없음.","ChatGPT 연결",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         }
         chatAuthBusy=true;refreshing=true;SetBusy(false);
         using var c=new CancellationTokenSource(TimeSpan.FromMinutes(5));chatCancel=c;
@@ -115,7 +116,7 @@ internal sealed partial class MainWindow
     }
     async Task LogoutChatGpt(ChatGptService.Profile p){
         if(working||refreshing||bridge.Running||chatAuthBusy)return;
-        if(MessageBox.Show(this,"선택한 ChatGPT 계정의 YongLink 세션을 철회하고 저장된 토큰을 제거할까요?","ChatGPT 로그아웃",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        if(ThemedDialog(this,"선택한 ChatGPT 계정의 YongLink 세션을 철회하고 저장된 토큰을 제거할까요?","ChatGPT 로그아웃",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         refreshing=true;SetBusy(false);
         try{
             using var c=new CancellationTokenSource(TimeSpan.FromSeconds(40));bool ok=await chatGpt.SignOut(p,c.Token);
@@ -136,12 +137,12 @@ internal sealed partial class MainWindow
     async Task RunChatGpt(string input,string? mid){
         if(chatProfile==null||mid==null||!catalogs.GetValueOrDefault("chatgpt",new()).Any(m=>m.Id==mid)){status.Text="ChatGPT 계정 및 모델을 선택하세요.";return;}
         if(!PrepareConversation("chatgpt",input,out var context,out var candidate))return;
-        if(MessageBox.Show(this,$"ChatGPT / {mid}\n현재 계정의 구독 사용량이 차감될 수 있습니다.\n{ContextNotice(context)}\n텍스트 요청 1회를 실행할까요? (로컬 파일/도구 전송 없음)","실행 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        if(ThemedDialog(this,$"ChatGPT / {mid}\n현재 계정의 구독 사용량이 차감될 수 있습니다.\n{ContextNotice(context)}\n텍스트 요청 1회를 실행할까요? (로컬 파일/도구 전송 없음)","실행 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         if(!StartConversation(candidate,input))return;
-        var p=chatProfile;SetBusy(true);answer="";liveAnswer.Text="응답 대기 중…";liveAnswer.Visibility=Visibility.Visible;Append("나 · "+input);prompt.Clear();
+        var p=chatProfile;SetBusy(true);answer="";UpdateActivity("응답 대기 중");liveAnswer.Text="응답 대기 중…";liveAnswer.Visibility=Visibility.Visible;Append("나 · "+input);prompt.Clear();
         using var c=new CancellationTokenSource();chatCancel=c;string outcome="interrupted";
         try{
-            var result=await ExecuteAgent(new("chatgpt",ChatGptService.Slot(p),mid,"ChatGPT"),context.Prompt,"text-only",x=>{answer=x;liveAnswer.Text=x.Length>3000?x[^3000..]:x;},c.Token);
+            var result=await ExecuteAgent(new("chatgpt",ChatGptService.Slot(p),mid,"ChatGPT"),context.Prompt,"text-only",x=>{answer=x;UpdateActivity("응답 생성 중");liveAnswer.Text=x.Length>3000?x[^3000..]:x;},c.Token);
             outcome=result.Status;answer=result.Text;
         }catch(Exception){status.Text="실행 실패 · 저장된 요청 확인";}
         finally{chatCancel=null;FinishConversation(outcome);if(answer.Length>0)Append("ChatGPT · "+answer);liveAnswer.Text="";liveAnswer.Visibility=Visibility.Collapsed;SetBusy(false);await History();}

@@ -64,18 +64,17 @@ internal sealed partial class MainWindow
         finally{modelChanging=false;}UpdateModels();
     }
     readonly Dictionary<string,ImageSource> providerLogos=new();
-    FrameworkElement ProviderLogo(string id)
+    FrameworkElement ProviderLogo(string id,double size=44)
     {
-        var tile=new Border{Width=44,Height=44,CornerRadius=new CornerRadius(10),Background=B("background"),Margin=new Thickness(0,0,13,0),VerticalAlignment=VerticalAlignment.Center};
+        var tile=new Border{Width=size,Height=size,CornerRadius=new CornerRadius(7),Background=new SolidColorBrush(Color.FromRgb(25,25,28)),Margin=new Thickness(0,0,size<30?8:13,0),VerticalAlignment=VerticalAlignment.Center};
         try{
-            if(id=="claude-code"){tile.Child=new TextBlock{Text="C",Foreground=B("accent"),FontWeight=FontWeights.Bold,FontSize=20,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(tile,Dock.Left);return tile;}
             if(!providerLogos.TryGetValue(id,out var source)){
                 var bitmap=new BitmapImage();bitmap.BeginInit();bitmap.CacheOption=BitmapCacheOption.OnLoad;bitmap.DecodePixelWidth=96;
                 bitmap.UriSource=new Uri(Path.Combine(AppContext.BaseDirectory,"assets","providers",id+".png"),UriKind.Absolute);
                 bitmap.EndInit();bitmap.Freeze();source=bitmap;providerLogos[id]=source;
             }
-            tile.Child=new Image{Source=source,Width=30,Height=30,Stretch=Stretch.Uniform};
-        }catch(Exception){tile.Child=new TextBlock{Text=ProviderName(id)[..1],Foreground=B("accent"),FontWeight=FontWeights.Bold,FontSize=20,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};}
+            tile.Child=new Image{Source=source,Width=size*.68,Height=size*.68,Stretch=Stretch.Uniform};
+        }catch(Exception){tile.Child=new TextBlock{Text=ProviderName(id)[..1],Foreground=Brushes.White,FontWeight=FontWeights.Bold,FontSize=size*.45,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};}
         DockPanel.SetDock(tile,Dock.Left);return tile;
     }
     FrameworkElement BuildConnectionsNew()
@@ -107,7 +106,7 @@ internal sealed partial class MainWindow
             ClearReport();UpdateProviderSelection();SaveSettings();quotaDirty=true;RenderQuotas();SetBusy(false);await History();return;
         }
         if(!cliInstalled.TryGetValue(id,out bool installed)||!installed){status.Text="CLI 설치 확인 후 연결하세요.";return;}
-        if(MessageBox.Show(this,$"{ProviderName(id)}의 공식 CLI에서 로그인한 계정을 연결합니다.\n인증이 완료되어 있어야 하며 기존 계정의 공식 쿼터를 확인합니다.\n연결하시겠습니까?","AI 서비스 연결",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        if(ThemedDialog(this,$"{ProviderName(id)}의 공식 CLI에서 로그인한 계정을 연결합니다.\n인증이 완료되어 있어야 하며 기존 계정의 공식 쿼터를 확인합니다.\n연결하시겠습니까?","AI 서비스 연결",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         refreshing=true;SetBusy(false);status.Text=ProviderName(id)+" 연결 확인 중…";
         JsonElement result=default;
         try{
@@ -121,13 +120,13 @@ internal sealed partial class MainWindow
         finally{refreshing=false;SetBusy(false);}
         if(linked.Contains(id)){await LoadModelsFor(id);await History();}
     }
-    void ClearReport(){historyList.ItemsSource=null;historyText.Text="저장된 작업 없음";deltaText.Text="";tokenText.Text="";miniTokens.Text="";lastReport="";miniTask.Text="최근 작업 없음";lastTaskSummary="최근 작업 없음";dashJobs.Text="0";}
+    void ClearReport(){tokenChart.Children.Clear();tokenChart.Visibility=Visibility.Collapsed;historyList.ItemsSource=null;historyText.Text="저장된 작업 없음";deltaText.Text="";tokenText.Text="";miniTokens.Text="";lastReport="";miniTask.Text="최근 작업 없음";lastTaskSummary="최근 작업 없음";dashJobs.Text="0";}
     void UpdateConnections()
     {
         foreach(var id in supported){
             bool on=linked.Contains(id);
             bool known=cliInstalled.TryGetValue(id,out bool found);
-            if(connectButtons.TryGetValue(id,out var b)){b.Content=on?"연결 해제":"연결";b.Background=B(on?"background":"primary");b.Visibility=on||found?Visibility.Visible:Visibility.Collapsed;}
+            if(connectButtons.TryGetValue(id,out var b)){b.Content=on?"연결 해제":"연결";b.Background=B(on?"background":"primary");b.Foreground=B(on?"text":"onPrimary");b.Visibility=on||found?Visibility.Visible:Visibility.Collapsed;}
             if(installButtons.TryGetValue(id,out var install))install.Visibility=known&&!found?Visibility.Visible:Visibility.Collapsed;
             if(connectionStates.TryGetValue(id,out var t)){
                 string state=Str(quotas.GetValueOrDefault(id),"status");
@@ -150,5 +149,5 @@ internal sealed partial class MainWindow
             Label("구독 및 결제",15),SoftCard(Stack(Label("다음 갱신 · 수동 메모",11,"muted"),subscriptionText,Btn("구독 메모 설정",()=>Navigate("설정")))),Btn("새 작업 시작",()=>Navigate("채팅"),true));
         return Card(Scroll(top));
     }
-    FrameworkElement BuildUsageNew()=>Card(Scroll(Stack(Label("사용량",24),Label("직접 연동한 서비스의 공식 잔여량입니다. 초기화 시각은 공급자가 제공할 때만 표시합니다.",12,"muted"),usageOverview,Btn("사용량 새로고침",async()=>await Refresh(true)),Btn("작업별 사용량 이력",()=>Navigate("작업 관리")))));
+    FrameworkElement BuildUsageNew()=>Card(Scroll(Stack(Label("사용량",24),Label("직접 연동한 서비스의 공식 잔여량입니다. 초기화 시각은 공급자가 제공할 때만 표시합니다.",12,"muted"),usageOverview,tokenChart,Btn("사용량 새로고침",async()=>await Refresh(true)),Btn("작업별 사용량 이력",()=>Navigate("작업 관리")))));
 }

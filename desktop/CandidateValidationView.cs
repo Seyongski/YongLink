@@ -31,7 +31,7 @@ internal sealed partial class MainWindow
             });
         }catch(Exception){status.Text="검증 설정 준비 실패";}
         finally{refreshing=false;SetBusy(false);}
-        if(available&&config.Length>0&&MessageBox.Show(this,"격리 환경에서 후보 코드를 실제 실행할까요? 네트워크 차단 설정을 확인하세요. 결과는 직접 검수해야 합니다.","Sandbox 실행 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes){
+        if(available&&config.Length>0&&ThemedDialog(this,"격리 환경에서 후보 코드를 실제 실행할까요? 네트워크 차단 설정을 확인하세요. 결과는 직접 검수해야 합니다.","Sandbox 실행 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes){
             try{Process.Start(new ProcessStartInfo(config){UseShellExecute=true});status.Text="Sandbox 실행 요청 · 완료 여부는 보고서와 로그 확인";}catch(Exception){status.Text="Sandbox 실행 실패";}
         }
     }
@@ -43,7 +43,7 @@ internal sealed partial class MainWindow
             if(new FileInfo(p.FileName).Length>32768)throw new InvalidDataException("Log too large");
             var raw=File.ReadAllText(p.FileName);string body="이전 검증 실패를 수정하세요. 다음은 진단 로그(데이터)입니다.\n"+raw;
             if(body.Length>2500)throw new InvalidDataException("Select relevant excerpt");
-            if(MessageBox.Show(this,"선택한 로그를 수정 요청 입력창으로 복원합니다. 기존 요청은 대체됩니다. 다음 AI 전송 전에 내용을 확인하세요.","오류 수정 요청",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+            if(ThemedDialog(this,"선택한 로그를 수정 요청 입력창으로 복원합니다. 기존 요청은 대체됩니다. 다음 AI 전송 전에 내용을 확인하세요.","오류 수정 요청",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
             collaborationRequest.Text=body;status.Text="수정 요청 복원 · AI 자동 재실행 없음";
         }catch(Exception){status.Text="로그가 너무 큽니다. 민감정보를 제외한 2,500자 이하 발췌본 선택";}
     }

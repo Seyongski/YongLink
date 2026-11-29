@@ -1,0 +1,26 @@
+{
+  "version": "1.3.9",
+  "upstream": "https://github.com/orioncactus/pretendard/tree/v1.3.9",
+  "files": [
+    {
+      "file": "Pretendard-Regular.ttf",
+      "sha256": "6d0af5258997aec7354a6e340fc2325ba321c410ca48b3af858c8c3d6e92a324",
+      "git_blob": "01147e9991c91198235e8deefe9c3145dfad8d2a"
+    },
+    {
+      "file": "Pretendard-Medium.ttf",
+      "sha256": "3bae579377eb8e9ac412cb4809ebc3de1d956ed75995c1e346f0c1311053f4e2",
+      "git_blob": "1db67c68fbd6922637bda59b917ae2d8721971c3"
+    },
+    {
+      "file": "Pretendard-SemiBold.ttf",
+      "sha256": "5e1c548732af70873103066c16e1369b9a8a871f0b38c321a1d5bc73e43cea2d",
+      "git_blob": "9f2690f0979cfcbf1492fc3927536284e346d065"
+    },
+    {
+      "file": "Pretendard-Bold.ttf",
+      "sha256": "c16b88c670d23e83fa1170c954cbc4822d3b8dad3c3cde15d798a94b43d97985",
+      "git_blob": "fb07fc65e8e568c60dfd985fb6fcdfd114da4d64"
+    }
+  ]
+}

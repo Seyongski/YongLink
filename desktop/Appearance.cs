@@ -23,6 +23,7 @@ internal sealed partial class MainWindow
 {
     void InitAppearance()
     {
+        Application.Current.Resources["uiFont"]=UiFont;
         foreach(var color in colors)Application.Current.Resources[color.Key]=color.Value;
         Application.Current.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/YongLink;component/Styles.xaml",UriKind.Relative)});
     }
@@ -44,7 +45,7 @@ internal sealed partial class MainWindow
     }
     FrameworkElement TitleBar(Window window,bool compact)
     {
-        var dock=new DockPanel{Height=42,Background=B("surface"),LastChildFill=true};
+        var dock=new DockPanel{Height=42,Background=B("sidebar"),LastChildFill=true};
         var right=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,4,0)};
         DockPanel.SetDock(right,Dock.Right);
         if(compact){
@@ -52,6 +53,7 @@ internal sealed partial class MainWindow
             right.Children.Add(TitleButton("↗","메인 작업공간 열기",ShowMain));
             right.Children.Add(TitleButton("×","트레이에 숨기기",()=>window.Hide()));
         }else{
+            themeQuick=TitleButton(themeMode=="dark"?"☀":"☾",themeMode=="dark"?"라이트 모드":"다크 모드",()=>ApplyTheme(themeMode=="dark"?"light":"dark",true));right.Children.Add(themeQuick);
             right.Children.Add(TitleButton("↘","미니 위젯",ShowMini));
             right.Children.Add(TitleButton("⚙","설정",()=>Navigate("설정")));
             right.Children.Add(TitleButton("−","최소화",()=>window.WindowState=WindowState.Minimized));
@@ -61,8 +63,8 @@ internal sealed partial class MainWindow
         dock.Children.Add(right);
         var brand=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(12,0,0,0)};
         brand.Children.Add(new Image{Source=AppIdentity.Icon(),Width=23,Height=23,Margin=new Thickness(0,0,7,0)});
-        brand.Children.Add(new TextBlock{Text="Yong",FontWeight=FontWeights.Bold,FontSize=16,VerticalAlignment=VerticalAlignment.Center,Foreground=B("text")});
-        brand.Children.Add(new TextBlock{Text="Link",FontWeight=FontWeights.Bold,FontSize=16,VerticalAlignment=VerticalAlignment.Center,Foreground=B("accent")});
+        brand.Children.Add(new TextBlock{Text="Yong",FontWeight=FontWeights.SemiBold,FontSize=16,VerticalAlignment=VerticalAlignment.Center,Foreground=B("text")});
+        brand.Children.Add(new TextBlock{Text="Link",FontWeight=FontWeights.SemiBold,FontSize=16,VerticalAlignment=VerticalAlignment.Center,Foreground=B("accent")});
         if(!compact)brand.Children.Add(new TextBlock{Text="  /  AI WORKSPACE",FontSize=10,Foreground=B("muted"),VerticalAlignment=VerticalAlignment.Center});
         if(compact){
             WindowChrome.SetIsHitTestVisibleInChrome(brand,true);
@@ -81,14 +83,14 @@ internal sealed partial class MainWindow
     }
     Brush ProviderColor(string id,string pool="")
     {
-        if(id=="codex")return new SolidColorBrush(Color.FromRgb(96,165,250));
-        if(pool.Contains("claude",StringComparison.OrdinalIgnoreCase)||pool.Contains("3p",StringComparison.OrdinalIgnoreCase))return new SolidColorBrush(Color.FromRgb(251,146,60));
-        return new SolidColorBrush(Color.FromRgb(167,139,250));
+        if(id=="codex")return B("codex");
+        if(pool.Contains("claude",StringComparison.OrdinalIgnoreCase)||pool.Contains("3p",StringComparison.OrdinalIgnoreCase))return B("claude");
+        return B("google");
     }
-    Border SoftCard(UIElement child, double pad=12)=>new(){Background=B("surface"),CornerRadius=new CornerRadius(9),Padding=new Thickness(pad),Margin=new Thickness(0,0,0,9),Child=child};
+    Border SoftCard(UIElement child, double pad=12)=>new(){Background=B("raised"),CornerRadius=new CornerRadius(8),Padding=new Thickness(pad),Margin=new Thickness(0,0,0,9),Child=child};
     FrameworkElement Stat(string title,TextBlock value,string hint)
     {
-        value.FontSize=26;value.FontWeight=FontWeights.SemiBold;value.Foreground=B("accent");
+        value.FontSize=26;value.FontWeight=FontWeights.SemiBold;value.Foreground=B("text");
         return SoftCard(Stack(Label(title,11,"muted"),value,Label(hint,11,"muted")));
     }
 }

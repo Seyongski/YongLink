@@ -95,7 +95,7 @@ internal sealed partial class MainWindow
     }
     void RevokeMobileDevice(){
         if(mobileDevices==null||deviceList.SelectedItem is not DeviceChoice d)return;
-        if(MessageBox.Show(this,d.Label+" 기기의 접근을 해제할까요?","기기 폐기",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+        if(ThemedDialog(this,d.Label+" 기기의 접근을 해제할까요?","기기 폐기",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
         try{mobileDevices.Revoke(d.Id);if(remoteGrant?.Device==d.Id)remoteGrant=null;if(stageOffer?.Device==d.Id)stageOffer=null;if(mobileJob?.Owner==d.Id){if(mobileJob.State=="pending")PersistMobile(mobileJob with{State="cancelled",Prompt=""});else if(mobileJob.State=="running")mobileCancel?.Cancel();}RefreshPairing();UpdateMobileControls();}
         catch(Exception){status.Text="기기 폐기/저장 실패 · 연결 종료 권장";}
     }
@@ -289,7 +289,7 @@ internal sealed partial class MainWindow
         string? folder=null;
         try{
             if(!AgentReady(j.Agent)){PersistMobile(j with{State="rejected",Prompt=""});return;}
-            if(!preapproved&&MessageBox.Show(this,j.Agent.Label+"\n\n"+j.Prompt+"\n\n이 텍스트를 공급자에게 전송합니다. 사용량이 발생할 수 있습니다. 위에 표시된 전체 텍스트만 전송합니다.","모바일 요청 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            if(!preapproved&&ThemedDialog(this,j.Agent.Label+"\n\n"+j.Prompt+"\n\n이 텍스트를 공급자에게 전송합니다. 사용량이 발생할 수 있습니다. 위에 표시된 전체 텍스트만 전송합니다.","모바일 요청 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
             if(!AgentReady(j.Agent)||mobileServer==null||mobileJob?.Id!=j.Id||mobileJob.State!="pending"||working||refreshing||bridge.Running||j.Owner!="legacy"&&mobileDevices?.List().Any(x=>x.Id==j.Owner)!=true)return;
             if(preapproved){if(!GrantAllows(remoteGrant,j,DateTimeOffset.UtcNow))return;remoteGrant=remoteGrant! with{Remaining=remoteGrant.Remaining-1};}
             folder=Path.Combine(Path.GetTempPath(),"YongLink-mobile-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
