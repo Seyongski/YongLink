@@ -80,6 +80,9 @@ internal sealed class ConversationStore
             s=store.Finish(s,"fixture answer","completed");var c=Build(s,"continue");if(c.Included!=1||!c.Prompt.Contains("fixture answer")||!c.Prompt.EndsWith("continue"))throw new Exception("conversation context");
             var gs=Create("gemini-cli","fixture-gemini","text-only");gs=store.Begin(gs,"Gemini first");gs=store.Finish(gs,"Gemini answer","completed");
             if(Build(gs,"Gemini followup").Included!=1||store.List("gemini-cli","fixture-gemini","text-only").Count!=1||store.List("gemini-cli","other","text-only").Count!=0)throw new Exception("Gemini conversation integration");
+            var cs=Create("claude-code","fixture-claude","text-only");cs=store.Begin(cs,"Claude first");cs=store.Finish(cs,"Claude answer","completed");
+            if(Build(cs,"Claude followup").Included!=1||store.List("claude-code","fixture-claude","text-only").Count!=1||store.List("claude-code","other","text-only").Count!=0)throw new Exception("Claude conversation integration");
+
             if(store.List("codex","other","workspace").Count!=0||store.List("chatgpt","fixture","workspace").Count!=0||store.List("codex","fixture","other").Count!=0)throw new Exception("conversation isolation");
             s=store.Begin(s,"failed fixture");s=store.Finish(s,"partial","interrupted");if(Build(s,"retry").Prompt.Contains("partial"))throw new Exception("incomplete history replay");
             if(Build(s,new string('a',8000)).Included!=0)throw new Exception("context limit");

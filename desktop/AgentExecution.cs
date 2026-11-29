@@ -14,6 +14,7 @@ internal sealed partial class MainWindow
     bool AgentReady(AgentChoice a){
         if(!CanUse(a.Provider)||!accounts.TryGetValue(a.Provider,out var slot)||slot!=a.Account)return false;
         if(a.Provider=="chatgpt"&&(chatProfile==null||ChatGptService.Slot(chatProfile)!=slot||a.Model==null))return false;
+        if(a.Provider=="claude-code"&&(!claudeExecutionReady||a.Model==null))return false;
         if(a.Provider=="gemini-cli"&&(!geminiExecutionReady||a.Model==null))return false;
         return catalogs.TryGetValue(a.Provider,out var list)&&list.Any(x=>x.Id==(a.Model??""));
     }

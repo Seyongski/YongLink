@@ -64,3 +64,7 @@ The Windows desktop app has an opt-in mobile web companion using an ephemeral lo
 ### Native mobile companion (Android development preview)
 
 The MAUI app under `mobile-app/YongLink.Mobile` adds device-scoped QR enrollment, rotating authentication, local encrypted job history, SignalR state streaming and explicit PC-scoped remote text/collaboration approval. Android debug build and PC loopback tests passed; actual mobile network, camera/secure storage runtime, live mobile inference, iOS build, push service and remote code merge are not verified or not implemented. Use ASP.NET Core 10.0.13+ (development publish uses 10.0.15). See [native mobile setup and verification](docs/T013_MOBILE_NATIVE.md).
+
+### Claude Code integration preview (T014)
+
+Claude Code has an opt-in Console API-key model catalog and a fixture-tested native CLI stream adapter. Production execution remains disabled pending official executable and isolation qualification. No third-party Claude subscription OAuth, credential collection or automatic billing fallback. The official CLI login is managed by the user outside YongLink. Actual model queries/inference and quota reporting have not been verified. See [T014 Claude Code](docs/T014_CLAUDE_CODE.md).

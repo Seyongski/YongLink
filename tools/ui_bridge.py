@@ -66,6 +66,13 @@ def handle(req, usage=None, execution=None, cancel=None):
         # Only resolve native executable paths; no process launch, auth or network.
         send("cli_status",data={key:{"installed":bool(resolve())} for key,resolve in (("codex",resolve_codex),("antigravity-cli",resolve_agy))})
         return
+    if action=="claude_readiness":
+        from .claude_adapter import readiness
+        send(action,data=readiness());return
+    if action=="claude_models":
+        if req.get("approved") is not True:raise PermissionError("explicit account check required")
+        from .claude_adapter import discover
+        send(action,data=discover());return
     if action=="gemini_readiness":
         from .gemini_compat import readiness
         send("gemini_readiness",data=readiness());return
@@ -101,7 +108,7 @@ def handle(req, usage=None, execution=None, cancel=None):
         return
     slots=req.get("accounts",{"codex":"local-codex","antigravity-cli":"local-google"})
     providers=req.get("providers",["codex","antigravity-cli"])
-    if not isinstance(providers,list) or any(x not in (("codex","antigravity-cli","chatgpt","gemini-cli") if action=="history" else ("codex","antigravity-cli")) for x in providers) or len(set(providers))!=len(providers):
+    if not isinstance(providers,list) or any(x not in (("codex","antigravity-cli","chatgpt","gemini-cli","claude-code") if action=="history" else ("codex","antigravity-cli")) for x in providers) or len(set(providers))!=len(providers):
         raise ValueError("invalid providers")
     if action in ("refresh","latest"):
         result={}
@@ -122,6 +129,10 @@ def handle(req, usage=None, execution=None, cancel=None):
         send("history",items=[usage.get_task(r["id"]) for r in rows])
     elif action=="run":
         if req.get("approved") is not True: raise PermissionError("approval required")
+        if req.get("provider")=="claude-code":
+            from .claude_adapter import run
+            result=run(usage,slots["claude-code"],req.get("model"),req["prompt"],approved=True,timeout=req.get("timeout",120),cancel=cancel,emit=lambda e:send("execution",event=e))
+            send("report",job=result);return
         if req.get("provider")=="gemini-cli":
             from .gemini_adapter import run
             result=run(usage,slots["gemini-cli"],req.get("model"),req["prompt"],approved=True,

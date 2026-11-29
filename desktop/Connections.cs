@@ -56,7 +56,7 @@ internal sealed partial class MainWindow
     static string ProviderName(string id)=>id switch{"codex"=>"Codex","antigravity-cli"=>"Antigravity","chatgpt"=>"ChatGPT","gemini-cli"=>"Gemini CLI","claude-code"=>"Claude Code",_=>id};
     bool CanUse(string id)=>linked.Contains(id);
     string[] CliLinkedIds()=>supported.Where(linked.Contains).ToArray();
-    string[] LinkedIds()=>supported.Concat(new[]{"chatgpt","gemini-cli"}).Where(linked.Contains).ToArray();
+    string[] LinkedIds()=>supported.Concat(new[]{"chatgpt","gemini-cli","claude-code"}).Where(linked.Contains).ToArray();
     void UpdateProviderSelection()
     {
         string old=SelectedProvider();modelChanging=true;
@@ -68,6 +68,7 @@ internal sealed partial class MainWindow
     {
         var tile=new Border{Width=44,Height=44,CornerRadius=new CornerRadius(10),Background=B("background"),Margin=new Thickness(0,0,13,0),VerticalAlignment=VerticalAlignment.Center};
         try{
+            if(id=="claude-code"){tile.Child=new TextBlock{Text="C",Foreground=B("accent"),FontWeight=FontWeights.Bold,FontSize=20,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(tile,Dock.Left);return tile;}
             if(!providerLogos.TryGetValue(id,out var source)){
                 var bitmap=new BitmapImage();bitmap.BeginInit();bitmap.CacheOption=BitmapCacheOption.OnLoad;bitmap.DecodePixelWidth=96;
                 bitmap.UriSource=new Uri(Path.Combine(AppContext.BaseDirectory,"assets","providers",id+".png"),UriKind.Absolute);
@@ -94,8 +95,7 @@ internal sealed partial class MainWindow
         connectionCards.Children.Add(BuildChatGptConnection());
         panel.Children.Add(Label("호환 연동",12,"muted"));
         panel.Children.Add(BuildGeminiCompatibility());
-        panel.Children.Add(Label("추후 지원",12,"muted"));
-        foreach(var id in new[]{"claude-code"}){var line=new DockPanel();var tag=Label("준비 중",11,"muted");DockPanel.SetDock(tag,Dock.Right);line.Children.Add(tag);line.Children.Add(ProviderLogo(id));var name=Label(ProviderName(id),15);name.VerticalAlignment=VerticalAlignment.Center;line.Children.Add(name);panel.Children.Add(ProviderCard(line,10));}
+        panel.Children.Add(BuildClaudeConnection());
         panel.Children.Add(Btn("실행 경로 및 계정 슬롯 설정",()=>Navigate("설정")));
         var outer=Card(Scroll(panel));outer.Background=B("background");return outer;
     }

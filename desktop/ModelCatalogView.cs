@@ -17,11 +17,11 @@ internal sealed partial class MainWindow
     }
     FrameworkElement BuildModelCatalog(){
         var content=Stack(Label("AI 모델",23),Label("공급자별 공식 모델 목록 · 모델을 선택해 채팅에서 사용하세요.",12,"muted"));
-        foreach(var id in supported.Concat(new[]{"chatgpt","gemini-cli"})){
+        foreach(var id in supported.Concat(new[]{"chatgpt","gemini-cli","claude-code"})){
             string key=id;
             var heading=new DockPanel();
             var stateLabel=Label("미연결",11,"muted");DockPanel.SetDock(stateLabel,Dock.Right);heading.Children.Add(stateLabel);
-            heading.Children.Add(ProviderLogo(key));heading.Children.Add(Stack(Label(ProviderName(key),17),Label(key=="chatgpt"?"OpenAI · 공식 OAuth":key=="codex"?"OpenAI · 공식 CLI":"Google · 공식 CLI",11,"muted")));
+            heading.Children.Add(ProviderLogo(key));heading.Children.Add(Stack(Label(ProviderName(key),17),Label(key=="chatgpt"?"OpenAI · 공식 OAuth":key=="codex"?"OpenAI · 공식 CLI":key=="claude-code"?"Anthropic · Console API / CLI":"Google · 공식 CLI",11,"muted")));
             var count=Label("연결 후 모델 조회",11,"muted");
             var picker=new ComboBox{Margin=new Thickness(0,4,0,6),IsTextSearchEnabled=true,IsEditable=false};
             System.Windows.Automation.AutomationProperties.SetName(picker,ProviderName(key)+" 모델 선택");
@@ -32,11 +32,6 @@ internal sealed partial class MainWindow
             modelCards.Add(key,new(picker,stateLabel,count,refreshButton,use,connect));
             picker.SelectionChanged+=(_,_)=>UpdateModelCardButtons(key);
             content.Children.Add(ProviderCard(Stack(heading,count,picker,actions)));
-        }
-        content.Children.Add(Label("추후 지원",12,"muted"));
-        foreach(var id in new[]{"claude-code"}){
-            var row=new DockPanel();var tag=Label(id=="gemini-cli"?"호환 검증 대기":"준비 중",11,"muted");DockPanel.SetDock(tag,Dock.Right);row.Children.Add(tag);row.Children.Add(ProviderLogo(id));row.Children.Add(Label(ProviderName(id),15));
-            content.Children.Add(ProviderCard(row,10));
         }
         var outer=Card(Scroll(content));outer.Background=B("background");UpdateModelCards();return outer;
     }
@@ -53,8 +48,8 @@ internal sealed partial class MainWindow
                 if(c.Picker.SelectedIndex<0&&items?.Count>0)c.Picker.SelectedIndex=0;
             }
             int count=items?.Count(x=>x.Id.Length>0)??0;
-            c.State.Text=connected?(id=="gemini-cli"&&!geminiExecutionReady?"모델 조회됨 · 실행 대기":"● 연결됨"):"미연결";c.State.Foreground=B(connected?"success":"muted");
-            c.Count.Text=!connected?"연결 후 모델 조회":count>0?$"공식 조회 모델 {count}개"+(id=="gemini-cli"&&!geminiExecutionReady?" · CLI 호환 미검증":""): "모델 목록을 조회하세요.";
+            c.State.Text=connected?((id=="gemini-cli"&&!geminiExecutionReady||id=="claude-code"&&!claudeExecutionReady)?"모델 조회됨 · 실행 대기":"● 연결됨"):"미연결";c.State.Foreground=B(connected?"success":"muted");
+            c.Count.Text=!connected?"연결 후 모델 조회":count>0?$"공식 조회 모델 {count}개"+((id=="gemini-cli"&&!geminiExecutionReady||id=="claude-code"&&!claudeExecutionReady)?" · CLI 호환 미검증":""): "모델 목록을 조회하세요.";
             c.Connect.Visibility=connected?Visibility.Collapsed:Visibility.Visible;
             c.Picker.Visibility=connected?Visibility.Visible:Visibility.Collapsed;
             UpdateModelCardButtons(id);
