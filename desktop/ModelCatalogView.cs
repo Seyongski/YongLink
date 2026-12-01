@@ -16,7 +16,7 @@ internal sealed partial class MainWindow
         return card;
     }
     FrameworkElement BuildModelCatalog(){
-        var content=Stack(Label("AI 모델",23),Label("공급자별 공식 모델 목록 · 모델을 선택해 채팅에서 사용하세요.",12,"muted"));
+        var content=Stack(Label("AI 모델",23));
         foreach(var id in supported.Concat(new[]{"chatgpt","gemini-cli","claude-code"})){
             string key=id;
             var heading=new DockPanel();
@@ -49,7 +49,7 @@ internal sealed partial class MainWindow
             }
             int count=items?.Count(x=>x.Id.Length>0)??0;
             c.State.Text=connected?((id=="gemini-cli"&&!geminiExecutionReady||id=="claude-code"&&!claudeExecutionReady)?"모델 조회됨 · 실행 대기":"● 연결됨"):"미연결";c.State.Foreground=B(connected?"success":"muted");
-            c.Count.Text=!connected?"연결 후 모델 조회":count>0?$"공식 조회 모델 {count}개"+((id=="gemini-cli"&&!geminiExecutionReady||id=="claude-code"&&!claudeExecutionReady)?" · CLI 호환 미검증":""): "모델 목록을 조회하세요.";
+            c.Count.Text=!connected?"연결 후 모델 조회":count>0?$"공식 조회 모델 {count}개"+((id=="gemini-cli"&&!geminiExecutionReady||id=="claude-code"&&!claudeExecutionReady)?" · CLI 호환 미검증":""): ((id is "codex" or "antigravity-cli")&&items?.Count>0?"기본 모델만 표시 · 정확한 실행 모델 미확인":"모델 목록을 조회하세요.");
             c.Connect.Visibility=connected?Visibility.Collapsed:Visibility.Visible;
             c.Picker.Visibility=connected?Visibility.Visible:Visibility.Collapsed;
             UpdateModelCardButtons(id);

@@ -20,6 +20,7 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        long entryStamp=Stopwatch.GetTimestamp();
         AppIdentity.Initialize();
         Shortcut.ApplyArgs(args);
         if(args.Contains("--signing-status")){File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"signing-status.txt"),UpdateService.SigningStatus());return;}
@@ -27,8 +28,27 @@ internal static class Program
         if(args.Contains("--update-check-test")){try{using var c=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(45));var candidate=UpdateService.Check(c.Token).GetAwaiter().GetResult();File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"update-check-result.txt"),candidate==null?"PASS: no newer published stable release":"PASS: eligible release metadata");}catch(Exception e){File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"update-check-result.txt"),e.GetType().Name);Environment.ExitCode=1;}return;}
         if(args.Contains("--create-shortcut")){try{Shortcut.Create();}catch(Exception e){File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"shortcut-result.txt"),e.ToString());Environment.ExitCode=1;}return;}
         var app=new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+        if(args.Length==2&&args[0]=="--perf-sample"){
+            try{
+                var meter=new PerformanceMonitor();var initial=meter.Read(System.Threading.CancellationToken.None);
+                System.Threading.Thread.Sleep(1000);
+                var second=meter.Read(System.Threading.CancellationToken.None);
+                using var f=new FileStream(args[1],FileMode.CreateNew,FileAccess.Write,FileShare.None);
+                JsonSerializer.Serialize(f,new{first=initial,second},new JsonSerializerOptions{WriteIndented=true});
+            }catch(Exception){Environment.ExitCode=1;}
+            app.Shutdown();return;
+        }
+        if(args.Length==2&&args[0]=="--perf-probe"){
+            try{
+                var probe=new MainWindow(true);app.MainWindow=probe;
+                bool started=false;
+                probe.ContentRendered+=(_,_)=>{if(started)return;started=true;probe.RunPerformanceProbe(app,entryStamp,args[1]);};
+                probe.Show();app.Run();
+            }catch(Exception){Environment.ExitCode=1;app.Shutdown();}
+            return;
+        }
         if(args.Contains("--self-test")) {
-            try { var w=new MainWindow(true); w.SelfTest(); Environment.ExitCode=0; }
+            try { var w=new MainWindow(true); w.SelfTest(args.Contains("--self-test-heap-gc")); Environment.ExitCode=0; }
             catch(Exception e) { File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"self-test-result.txt"),e.ToString()); Environment.ExitCode=1; }
             app.Shutdown(); return;
         }
@@ -56,7 +76,6 @@ internal sealed partial class MainWindow : Window
     private readonly ComboBox provider=new(), model=new(), mainRefreshChoice=new(), miniRefreshChoice=new();
     private int mainRefreshSeconds=60,miniRefreshSeconds=180;
     private long lastRefreshAttempt=Environment.TickCount64-600000;
-    private readonly TextBlock refreshInfo=new();
     private readonly TextBlock state=new(), miniState=new(), status=new(), tokenText=new(), miniTokens=new(), miniTask=new(), deltaText=new(), historyText=new(), connectionText=new(), subscriptionText=new(), liveAnswer=new();
     private readonly StackPanel quotaPanel=new(), miniQuota=new();
     private readonly Button run=new(), cancel=new(), refresh=new(), loadModels=new(), detail=new(), miniDetail=new();
@@ -94,11 +113,13 @@ internal sealed partial class MainWindow : Window
         if(Bridge.IsPackaged){python.Text=bridge.Python;python.IsReadOnly=true;}
         ApplySettings(false);
         Chrome(this,false);Content=Frame(this,BuildMain(),false);
-        mini=new Window { Title="YongLink · Mini",Width=365,Height=480,MinWidth=310,MinHeight=220,ResizeMode=ResizeMode.CanResizeWithGrip,
+        mini=new Window { Title="YongLink · Mini",Width=365,Height=460,MinWidth=310,MinHeight=220,ResizeMode=ResizeMode.CanResizeWithGrip,
             Background=B("background"),Foreground=B("text"),FontFamily=FontFamily,FontSize=13,UseLayoutRounding=true,SnapsToDevicePixels=true,Topmost=top,ShowInTaskbar=false,
             WindowStartupLocation=WindowStartupLocation.Manual };
         mini.Left=SystemParameters.WorkArea.Right-mini.Width-14; mini.Top=SystemParameters.WorkArea.Bottom-mini.Height-14;
         Chrome(mini,true);mini.Content=Frame(mini,BuildMini(),true);miniTask.Text="최근 작업 없음";
+        IsVisibleChanged+=(_,_)=>{UpdateCountdowns();SyncPerformance();};mini.IsVisibleChanged+=(_,_)=>UpdateCountdowns();
+        StateChanged+=(_,_)=>{UpdateCountdowns();SyncPerformance();};mini.StateChanged+=(_,_)=>UpdateCountdowns();
         mini.Closing+=(s,e)=> {if(!exiting){e.Cancel=true;mini.Hide();}};
         Closing+=OnClosing;
         if(!test) {
@@ -163,21 +184,20 @@ internal sealed partial class MainWindow : Window
         sidebarNew=Btn("+  새 작업",NewConversation,true);sidebarNew.ToolTip="새 작업";System.Windows.Automation.AutomationProperties.SetName(sidebarNew,"새 작업");
         var navHead=Label("워크스페이스",11,"muted");sidebarHeadings.Add(navHead);
         var nav=Stack(sidebarToggle,navHead,sidebarNew);
-        foreach(var n in new[]{"대시보드","채팅","작업 관리","사용량","AI 연결","AI 모델","AI 협업","모바일 연동","설정"}){
+        foreach(var n in new[]{"대시보드","채팅","작업 관리","사용량",PerformancePage,"AI 연결","AI 모델","AI 협업","AI 스케줄러","모바일 연동","설정"}){
             if(n=="AI 연결"||n=="설정"){nav.Children.Add(new Border{Height=1,Background=B("border"),Margin=new Thickness(8,14,8,10)});var heading=Label(n=="설정"?"환경":"에이전트",11,"muted");sidebarHeadings.Add(heading);nav.Children.Add(heading);}
             string key=n;var b=Btn(key,()=>Navigate(key));b.Content=NavigationContent(key);b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Padding=new Thickness(10,9,10,9);b.BorderThickness=new Thickness(0);b.Background=B("sidebar");System.Windows.Automation.AutomationProperties.SetName(b,key);b.ToolTip=key;navButtons[key]=b;nav.Children.Add(b);
         }
         Put(body,new Border{Background=B("sidebar"),Padding=new Thickness(12,20,12,12),Child=Scroll(nav)},0,0);
         var center=new Grid();
-        foreach(var (name,element) in new (string,FrameworkElement)[]{("채팅",BuildChat()),("대시보드",BuildDashboard()),("작업 관리",BuildHistory()),("사용량",BuildUsage()),("AI 연결",BuildConnections()),("AI 모델",BuildModelCatalog()),("AI 협업",BuildCollaboration()),("모바일 연동",BuildMobile()),("설정",BuildSettings())})
+        foreach(var (name,element) in new (string,FrameworkElement)[]{("채팅",BuildChat()),("대시보드",BuildDashboard()),("작업 관리",T022Host(true)),("사용량",BuildUsage()),(PerformancePage,perfHost),("AI 연결",BuildConnections()),("AI 모델",BuildModelCatalog()),("AI 협업",T022Host(false)),("AI 스케줄러",BuildT020Scheduler()),("모바일 연동",BuildMobile()),("설정",BuildSettings())})
         {pages[name]=element;center.Children.Add(element);}
         center.Margin=new Thickness(16,16,16,12);Put(body,center,0,2);
         foreach(int col in new[]{1,3}){var splitter=new GridSplitter{Width=5,HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,Background=B("background"),ResizeDirection=GridResizeDirection.Columns,ResizeBehavior=GridResizeBehavior.PreviousAndNext,ShowsPreview=true};if(col==1)sidebarSplitter=splitter;Put(body,splitter,0,col);}
         ApplySidebar();
         StyleButton(refresh,"사용량 새로고침");refresh.Click+=async(_,_)=>await Refresh(true);
-        refreshInfo.FontSize=10;refreshInfo.Foreground=B("muted");refreshInfo.TextWrapping=TextWrapping.Wrap;
         mainConnection.FontSize=12;mainConnection.Foreground=B("muted");
-        var right=Stack(Label("사용량 모니터",18),mainConnection,Label("공식 잔여량 · 연결된 서비스",12,"muted"),refreshInfo,refresh,quotaPanel,Label("최근 작업",16),deltaText);
+        var right=Stack(Label("사용량 모니터",18),mainConnection,refresh,quotaPanel,Label("최근 작업",16),deltaText);
         usageDetail.Header="토큰 사용량 상세";usageDetail.Foreground=B("accent");usageDetail.Content=tokenText;usageDetail.IsExpanded=false;tokenText.Foreground=B("text");miniTokens.Foreground=B("text");right.Children.Add(usageDetail);
         Put(body,new Border{Background=B("sidebar"),Padding=new Thickness(16,20,14,12),Child=Scroll(right)},0,4);
         Put(root,body,0);
@@ -226,25 +246,44 @@ internal sealed partial class MainWindow : Window
         return Card(Scroll(Stack(Label("설정",24),BuildThemeSettings(),Label("작업 폴더"),workspace,Btn("폴더 찾아보기",()=>{using var f=new Forms.FolderBrowserDialog();if(f.ShowDialog()==Forms.DialogResult.OK)workspace.Text=f.SelectedPath;}),
             Label("Python 실행 파일 (PATH 또는 직접 경로)"),python,Label("Antigravity CLI 경로 (비우면 자동 탐색)"),agy,
             Label("Codex 로컬 계정 슬롯"),codexSlot,Label("Antigravity 로컬 계정 슬롯"),googleSlot,Label("계정 변경 시 새 슬롯을 지정하세요. 실제 계정 ID 자동 검증은 아직 지원하지 않습니다.",11,"warning"),
-            Label("자동 사용량 조회 · 메인 화면"),mainRefreshChoice,Label("자동 사용량 조회 · 미니 위젯"),miniRefreshChoice,Label("숨김·최소화 시 자동 조회 중지 / 작업 전후 즉시 조회",11,"muted"),Label("구독 / 다음 결제일 (수동 메모)"),subscription,Btn("설정 저장",()=>{if(working||refreshing||bridge.Running){status.Text="작업 종료 후 저장하세요.";return;}ApplySettings(true);}),Label("계정 정보·API 키는 이곳에 입력하지 마세요.",11,"muted"),BuildUpdateSettings())));
+            Label("자동 사용량 조회 · 메인 화면"),mainRefreshChoice,Label("자동 사용량 조회 · 미니 위젯"),miniRefreshChoice,Label("숨김·최소화 시 자동 조회 중지 / 작업 전후 즉시 조회",11,"muted"),Label("구독 / 다음 결제일 (수동 메모)"),subscription,Btn("설정 저장",()=>{if(working||refreshing||bridge.Running){status.Text="작업 종료 후 저장하세요.";return;}ApplySettings(true);}),Label("계정 정보·API 키는 이곳에 입력하지 마세요.",11,"muted"),BuildT018McpSettings(),BuildUpdateSettings())));
     }
     UIElement BuildMini()
     {
         var g=new Grid{Margin=new Thickness(9)};g.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});g.RowDefinitions.Add(new RowDefinition());g.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-        var head=new DockPanel{Margin=new Thickness(3,3,3,9)};DockPanel.SetDock(miniConnection,Dock.Right);head.Children.Add(miniConnection);head.Children.Add(Stack(Label("사용량 모니터",18),Label("공식 잔여량 · 연결 서비스",11,"muted")));Put(g,head,0);
+        var head=new DockPanel{Margin=new Thickness(3,3,3,9)};DockPanel.SetDock(miniConnection,Dock.Right);head.Children.Add(miniConnection);head.Children.Add(Label("사용량 모니터",18));Put(g,head,0);
         miniState.FontWeight=FontWeights.SemiBold;miniState.Foreground=B("accent");miniTask.TextWrapping=TextWrapping.Wrap;var recent=Stack(Label("최근 AI 작업",12,"muted"),miniState,miniTask);
         miniUsageDetail.Header="토큰 사용량 상세";miniUsageDetail.Foreground=B("accent");miniUsageDetail.Content=miniTokens;recent.Children.Add(miniUsageDetail);
         Put(g,Scroll(Stack(miniQuota,SoftCard(recent,9))),1);
         var row=new DockPanel{Margin=new Thickness(0,8,0,0)};var r=Btn("⟳",async()=>await Refresh(true));r.ToolTip="사용량 새로고침";System.Windows.Automation.AutomationProperties.SetName(r,"사용량 새로고침");DockPanel.SetDock(r,Dock.Right);row.Children.Add(r);row.Children.Add(Btn("메인 작업공간 열기  ↗",ShowMain,true));Put(g,row,2);return g;
     }
-    void Navigate(string target){page=target;foreach(var p in pages)p.Value.Visibility=p.Key==target?Visibility.Visible:Visibility.Collapsed;foreach(var b in navButtons){b.Value.Background=B(b.Key==target?"selected":"sidebar");b.Value.Foreground=B(b.Key==target?"accent":"text");}if(target=="AI 모델")UpdateModelCards();if(target=="채팅")UpdateConversationControls();if(target=="AI 연결"&&!testing)_=DetectCli();}
+    void Navigate(string target){
+        if(target=="실행 대기열"){t022WorkRoute="work-queue";target="작업 관리";}
+        if(!pages.ContainsKey(target))throw new ArgumentException("Unknown page",nameof(target));
+        if(target==PerformancePage)EnsurePerformancePage();
+        page=target;
+        foreach(var p in pages){
+            var visible=p.Key==target?Visibility.Visible:Visibility.Collapsed;
+            if(p.Value.Visibility!=visible)p.Value.Visibility=visible;
+        }
+        foreach(var b in navButtons){
+            var background=B(b.Key==target?"selected":"sidebar");var foreground=B(b.Key==target?"accent":"text");
+            if(!ReferenceEquals(b.Value.Background,background))b.Value.Background=background;
+            if(!ReferenceEquals(b.Value.Foreground,foreground))b.Value.Foreground=foreground;
+        }
+        T022Mount(target);
+        if(target=="AI 모델")UpdateModelCards();
+        if(target=="채팅")UpdateConversationControls();
+        if(target=="AI 연결"&&!testing)_=DetectCli();
+        if(mini!=null){UpdateCountdowns();SyncPerformance();}
+    }
     void ShowMini(){mini.Show();Hide();mini.Activate();}
     void ShowMain(){mini.Hide();Show();WindowState=WindowState.Normal;Activate();}
     void OnClosing(object? sender,CancelEventArgs e){if(exiting)return;e.Cancel=true;ShowMini();}
     async void Exit(){
         if(exiting)return;
         if(mobileChanging||mobileApproving||working||refreshing||bridge.Running||updating){status.Text="작업 종료 후 다시 종료하세요.";ShowMain();return;}
-        exiting=true;clock.Stop();poll.Stop();await StopMobile();if(tray!=null){tray.Visible=false;tray.Dispose();}mini.Close();Close();Application.Current.Shutdown();
+        exiting=true;SyncPerformance();clock.Stop();poll.Stop();await StopMobile();if(tray!=null){tray.Visible=false;tray.Dispose();}mini.Close();Close();Application.Current.Shutdown();
     }
     void ApplySettings(bool save)
     {
@@ -332,15 +371,25 @@ internal sealed partial class MainWindow : Window
                 panel.Children.Add(id=="codex"&&kind=="usage"?OpenAiUsageCard(block):SoftCard(block,kind=="mini"?8:11));
             }
         }
-        refreshInfo.Text=$"자동 조회: 메인 {mainRefreshSeconds/60}분 · 미니 {miniRefreshSeconds/60}분";
         dashQuota.Text=linked.Count==0?"—":quotas.Values.Count(x=>Str(x,"status")=="fresh"||Str(x,"status")=="cached")+"/"+linked.Count;
         UpdateConnections();UpdateCountdowns();
     }
     void UpdateCountdowns(){
+        if((!IsVisible||WindowState==WindowState.Minimized)&&(!mini.IsVisible||mini.WindowState==WindowState.Minimized))return;
+        var now=DateTimeOffset.UtcNow;
         foreach(var p in resetLabels){
-            if(!IsVisible&& !mini.IsVisible && !testing)break;
-            var t=resetTimes[p.Key];if(t==null){p.Value.Text="초기화 미확인";continue;}
-            var delta=t.Value-DateTimeOffset.UtcNow;p.Value.Text=delta.TotalSeconds<=0?"초기화 시각 도달 · 다시 조회":$"리셋 {Math.Floor(delta.TotalDays)}일 {delta.Hours:00}:{delta.Minutes:00}:{delta.Seconds:00}";
+            // Only the currently visible view needs a layout/text update.
+            if(!p.Value.IsVisible)continue;
+            var window=Window.GetWindow(p.Value);
+            if(window==null||window.WindowState==WindowState.Minimized)continue;
+            var t=resetTimes[p.Key];
+            string value;
+            if(t==null)value="초기화 미확인";
+            else{
+                var delta=t.Value-now;
+                value=delta.TotalSeconds<=0?"초기화 시각 도달 · 다시 조회":$"리셋 {Math.Floor(delta.TotalDays)}일 {delta.Hours:00}:{delta.Minutes:00}:{delta.Seconds:00}";
+            }
+            if(p.Value.Text!=value)p.Value.Text=value;
         }
     }
     void SetBusy(bool running){working=running;run.IsEnabled=!working&&!refreshing&&CanUse(SelectedProvider())&&(SelectedProvider()!="gemini-cli"||geminiExecutionReady)&&(SelectedProvider()!="claude-code"||claudeExecutionReady);cancel.IsEnabled=working;provider.IsEnabled=!working&&!refreshing&&linked.Count>0;model.IsEnabled=provider.IsEnabled;loadModels.IsEnabled=provider.IsEnabled;refresh.IsEnabled=!working&&!refreshing&&linked.Count>0;foreach(var b in connectButtons.Values)b.IsEnabled=!working&&!refreshing&&!detectingCli;foreach(var b in installButtons.Values)b.IsEnabled=!working&&!refreshing&&!detectingCli;detectButton.IsEnabled=!working&&!refreshing&&!detectingCli;state.Text=working?"실행 중":refreshing?"조회 중":"준비";UpdateActivity(state.Text);UpdateChatButtons();UpdateModelCards();UpdateConversationControls();UpdateGeminiControls();UpdateClaudeControls();UpdateCollaborationControls();UpdateMobileControls();}
@@ -383,7 +432,7 @@ internal sealed partial class MainWindow : Window
             if(items.Length>0 && string.IsNullOrEmpty(lastReport)){var x=items[0];using var d=JsonDocument.Parse(JsonSerializer.Serialize(new{provider=Str(x,"provider"),model=Str(x,"model"),status=Str(x,"status"),usage_report=x}));ShowReport(d.RootElement);}
         });}catch(Exception){historyText.Text="작업 이력 조회 실패";}finally{refreshing=false;SetBusy(false);}
     }
-    public void SelfTest(){
+    public void SelfTest(bool heapGc=false){
         MobileServer.SelfTest();
         MobileDevices.SelfTest();
         MobileServer.DeviceHttpSelfTest();
@@ -395,6 +444,9 @@ internal sealed partial class MainWindow : Window
         ConversationStore.SelfTest();
         CollaborationStore.SelfTest();
         CollaborationPolicySelfTest();
+        T022WiringSelfTest();
+        T022GraphGitPolicySelfTest();
+        T022GraphGitConstructionSelfTest();
         if((string?)chatToggle.Content!="연결")throw new Exception("ChatGPT disconnected card");
         var fake=new ChatGptService.Profile("oaiapp_fixture","synthetic","Fixture","","","","",DateTimeOffset.MinValue);
         Show();UpdateLayout();
@@ -417,6 +469,7 @@ internal sealed partial class MainWindow : Window
         }
 
         Show();UpdateLayout();
+        if(perfBuilt||perfHost.Content!=null)throw new Exception("performance page eager creation");
         if(providerLogos.Count!=5||providerLogos.Values.Any(x=>x.Width<=0||x.Height<=0))throw new Exception("provider artwork missing");
         if(!RefreshPolicy.Due(true,false,false,true,60000,60,180)||RefreshPolicy.Due(true,false,false,true,59999,60,180)||RefreshPolicy.Due(false,true,false,true,179999,60,180)||!RefreshPolicy.Due(false,true,false,true,180000,60,180)||RefreshPolicy.Due(false,false,false,true,999999,60,180)||RefreshPolicy.Due(true,false,true,true,999999,60,180)||RefreshPolicy.Due(true,false,false,false,999999,60,180)||RefreshPolicy.Validated(0,180)!=180)throw new Exception("refresh policy regression");
         if(linked.Count!=0||provider.Items.Count!=0||run.IsEnabled||resetLabels.Count!=0)throw new Exception("first run must be empty");if(modelCards.Count!=5||modelCards.Values.Any(x=>x.Use.IsEnabled||x.Picker.Visibility!=Visibility.Collapsed))throw new Exception("model catalog first-run state");
@@ -438,22 +491,30 @@ internal sealed partial class MainWindow : Window
         if(modelCards.Values.Any(x=>x.Use.IsEnabled||x.Picker.Items.Count!=0))throw new Exception("model catalog disconnect");
         Navigate("채팅");prompt.Text="안녕하세요 한글 조합 테스트\n다음 줄";prompt.CaretIndex=4;string draft=prompt.Text;
         for(int i=0;i<3;i++){foreach(var key in pages.Keys){Navigate(key);UpdateLayout();}Navigate("채팅");ShowMini();ShowMain();UpdateLayout();}
+        if(navButtons.ContainsKey("실행 대기열")||pages.ContainsKey("실행 대기열")||!navButtons.ContainsKey("작업 관리")||!navButtons.ContainsKey("AI 협업"))throw new Exception("T022 sidebar navigation regression");
+        Navigate("실행 대기열");UpdateLayout();if(page!="작업 관리"||t022WorkRoute!="work-queue"||!ReferenceEquals(t022WorkHost?.Content,t022Views["work-queue"])||t017Rows.ItemsSource!=null||t017Active!=null)throw new Exception("queue passive navigation");
+        Navigate("AI 스케줄러");UpdateLayout();T020StatusSelfTest();
+        Navigate("채팅");
         ThemeSelfTest(draft);
         ScrollDesignSelfTest();
+        CompactMainSelfTest();
         PolishSelfTest(draft);
+        PerformanceSelfTest();
+        StreamDisplayCoalescer.SelfTest();
+        AgentBoundedAppendSelfTest();
         // WPF lazily materializes controls when the first narrow layout is measured.
         // Warm the exact navigation/resize sequence before checking accumulation.
         int stabilized=-1;
         for(int pass=0;pass<3;pass++){
-            Navigate("설정");Navigate("작업 관리");Navigate("AI 모델");Navigate("AI 협업");Navigate("모바일 연동");Navigate("채팅");ShowMini();ShowMain();
+            Navigate("설정");Navigate("작업 관리");Navigate("실행 대기열");Navigate("AI 모델");Navigate("AI 협업");Navigate("AI 스케줄러");Navigate("모바일 연동");Navigate("채팅");ShowMini();ShowMain();
             Width=900;Height=590;UpdateLayout();Width=1180;Height=780;UpdateLayout();
             int current=VisualCount(this);
             if(pass==2&&stabilized!=current)throw new Exception("visual warm-up did not stabilize");
             stabilized=current;
         }
-        prompt.CaretIndex=4;int controls=VisualCount(this);long before=GC.GetTotalMemory(true);
-        for(int i=0;i<100;i++){Navigate("설정");Navigate("작업 관리");Navigate("AI 모델");Navigate("AI 협업");Navigate("모바일 연동");Navigate("채팅");ShowMini();ShowMain();}
-        Width=900;Height=590;UpdateLayout();Width=1180;Height=780;UpdateLayout();GC.Collect();GC.WaitForPendingFinalizers();GC.Collect();
+        prompt.CaretIndex=4;int controls=VisualCount(this);long before=GC.GetTotalMemory(heapGc);
+        for(int i=0;i<100;i++){Navigate("설정");Navigate("작업 관리");Navigate("실행 대기열");Navigate("AI 모델");Navigate("AI 협업");Navigate("AI 스케줄러");Navigate("모바일 연동");Navigate("채팅");ShowMini();ShowMain();}
+        Width=900;Height=590;UpdateLayout();Width=1180;Height=780;UpdateLayout();if(heapGc){GC.Collect();GC.WaitForPendingFinalizers();GC.Collect();}
         if(prompt.Text!=draft||prompt.CaretIndex!=4||VisualCount(this)!=controls||!InputMethod.GetIsInputMethodEnabled(prompt))throw new Exception($"draft/control count regression: draft={prompt.Text==draft}, caret={prompt.CaretIndex}, visual={controls}/{VisualCount(this)}, ime={InputMethod.GetIsInputMethodEnabled(prompt)}");
         using var sample=JsonDocument.Parse("{\"status\":\"fresh\",\"snapshot\":{\"buckets\":[{\"pool\":\"test\",\"window\":\"weekly\",\"remaining\":97.92,\"reset_at\":null}]}}");
         linked.Add("codex");UpdateProviderSelection();quotas["codex"]=sample.RootElement.Clone();quotaDirty=true;RenderQuotas();int count=quotaPanel.Children.Count;
@@ -473,7 +534,7 @@ internal sealed partial class MainWindow : Window
             ApplyCliDetection(detection.RootElement);
             if(connectButtons["codex"].Visibility!=Visibility.Visible||installButtons["codex"].Visibility!=Visibility.Collapsed||installButtons["antigravity-cli"].Visibility!=Visibility.Visible||connectButtons["antigravity-cli"].Visibility!=Visibility.Collapsed||linked.Count!=0)throw new Exception("CLI install state regression");
         }
-        File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"self-test-result.txt"),$"PASS: sidebar layout/draft, safe Markdown/code, official token graph, activity states, dialog default denial, keyboard focus traversal, slim native scrollbars, content gutter, both themes and scrolling, Pretendard Korean glyph/semibold, 10 live theme switches and palette contrast, mobile device pairing/rotation/revoke, SignalR stream and revocation, journal/idempotency/owner/context/remote grant, mobile loopback/auth/schema/origin, mobile request policy, DAG dependency/budget/parallel policy and quota advisory, collaboration encrypted plan/step gating/recovery/handoff, encrypted conversation storage/context/reopen/isolation, provider model catalog isolation/selection/disconnect, five provider artwork identities, adaptive refresh policy, empty first run, connected-only display, disconnect, native WPF TextBox, Korean draft/caret, 100 view transitions, {controls} visuals stable, 100 quota renders, unknown tokens, managed heap before={before} after={GC.GetTotalMemory(true)}. Resize 900x590/1180x780; physical IME and cross-monitor DPI not verified.");
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"self-test-result.txt"),$"PASS: performance monitor parser/UI/comparison and bounded stream display, selected 10 redundant main UI elements removed, retained controls and labels, sidebar layout/draft, safe Markdown/code, official token graph, activity states, dialog default denial, keyboard focus traversal, slim native scrollbars, content gutter, both themes and scrolling, Pretendard Korean glyph/semibold, 10 live theme switches and palette contrast, mobile device pairing/rotation/revoke, SignalR stream and revocation, journal/idempotency/owner/context/remote grant, mobile loopback/auth/schema/origin, mobile request policy, DAG dependency/budget/parallel policy and quota advisory, collaboration encrypted plan/step gating/recovery/handoff, encrypted conversation storage/context/reopen/isolation, provider model catalog isolation/selection/disconnect, five provider artwork identities, adaptive refresh policy, empty first run, connected-only display, disconnect, native WPF TextBox, Korean draft/caret, 100 view transitions, {controls} visuals stable, 100 quota renders, unknown tokens, managed heap (forced GC={heapGc}) before={before} after={GC.GetTotalMemory(heapGc)}. Resize 900x590/1180x780; physical IME and cross-monitor DPI not verified.");
         exiting=true;mini.Close();Close();
     }
     static int VisualCount(DependencyObject root){int n=1;for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)n+=VisualCount(VisualTreeHelper.GetChild(root,i));return n;}

@@ -29,6 +29,17 @@ internal sealed partial class MainWindow
             quotas["codex"]=sample.RootElement.Clone();quotas["antigravity-cli"]=sample.RootElement.Clone();quotaDirty=true;RenderQuotas();UpdateProviderSelection();SetBusy(false);
             Width=1180;Height=590;Navigate("대시보드");UpdateLayout();
             var viewer=VisualDescendants<ScrollViewer>(pages["대시보드"]).First();
+            // Same fixture across views: hidden countdowns must not trigger text/layout changes.
+            foreach(var item in resetLabels)item.Value.Text="fixture sentinel";
+            UpdateCountdowns();
+            if(!resetLabels.Any(x=>x.Value.IsVisible)||!resetLabels.Any(x=>!x.Value.IsVisible)
+                ||resetLabels.Any(x=>x.Value.IsVisible&&x.Value.Text=="fixture sentinel")
+                ||resetLabels.Any(x=>!x.Value.IsVisible&&x.Value.Text!="fixture sentinel"))
+                throw new Exception("visible-only countdown update");
+            Navigate("사용량");UpdateLayout();UpdateCountdowns();
+            if(resetLabels.Any(x=>x.Value.IsVisible&&x.Value.Text=="fixture sentinel"))throw new Exception("countdown navigation restore");
+            Navigate("대시보드");UpdateLayout();UpdateCountdowns();
+
             foreach(string mode in new[]{"dark","light"}){
                 ApplyTheme(mode,false);UpdateLayout();
                 var bar=(ScrollBar?)viewer.Template.FindName("PART_VerticalScrollBar",viewer);

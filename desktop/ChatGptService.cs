@@ -31,7 +31,8 @@ internal sealed class ChatGptService
     static ChatGptService(){http.DefaultRequestHeaders.UserAgent.ParseAdd("YongLink/0.1.0");}
     internal sealed record Profile(string Client,string Subject,string Label,string IdToken,string Access,string Refresh,string Scopes,DateTimeOffset Expiry);
     internal sealed record Choice(string Id,string Name);
-    internal sealed record Result(string Status,Dictionary<string,long?> Tokens,string? Error);
+    internal sealed record Result(string Status,Dictionary<string,long?> Tokens,string? Error,string? ActualModel=null,bool TerminalVerified=false,string? ResponseId=null);
+    internal sealed record BoundResult(Result Response,bool Invoked);
     internal sealed class SafeError(string message):Exception(message){}
     public ChatGptService(string? path=null){root=path??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"YongLink","chatgpt");}
     static string B64(byte[] b)=>Convert.ToBase64String(b).TrimEnd('=').Replace('+','-').Replace('/','_');
@@ -179,35 +180,101 @@ internal sealed class ChatGptService
         string c=Str(Prop(Prop(e,"response"),"error"),"code");if(c=="")c=Str(Prop(e,"error"),"code");if(c=="")c=Str(e,"code");
         return c is "subscription_sharing_usage_limit_exceeded" or "subscription_sharing_usage_unavailable"?"구독 사용 제한 · ChatGPT 사용량 설정 확인":"공식 응답 실패";
     }
-    internal static async Task<Result> ReadEvents(Stream stream,Action<string> delta,CancellationToken ct){
+    sealed class BoundedLines(StreamReader reader){
+        readonly char[] buffer=new char[4096];
+        int at,count;bool skipLf;
+        public async Task<string?> Next(CancellationToken ct){
+            var line=new StringBuilder();bool has=false;
+            while(true){
+                if(at==count){count=await reader.ReadAsync(buffer.AsMemory(),ct);at=0;if(count==0)return has?line.ToString():null;}
+                char ch=buffer[at++];
+                if(skipLf){skipLf=false;if(ch=='\n')continue;}
+                if(ch=='\r'||ch=='\n'){skipLf=ch=='\r';return line.ToString();}
+                has=true;
+                if(line.Length>=2*1024*1024)throw new SafeError("스트리밍 응답 크기 제한");
+                line.Append(ch);
+            }
+        }
+    }
+    internal static async Task<Result> ReadEvents(Stream stream,Action<string> delta,CancellationToken ct,string? expectedModel=null){
         using var reader=new StreamReader(stream,Encoding.UTF8);var data=new StringBuilder();long total=0;var empty=Tokens(default);
-        while(await reader.ReadLineAsync(ct) is string line){
-            total+=line.Length;if(total>16*1024*1024||line.Length>2*1024*1024)throw new SafeError("스트리밍 응답 크기 제한");
+        var bounded=expectedModel==null?null:new BoundedLines(reader);
+        while((bounded==null?await reader.ReadLineAsync(ct):await bounded.Next(ct)) is string line){
+            total+=line.Length+(bounded==null?0:1);if(total>16*1024*1024||line.Length>2*1024*1024)throw new SafeError("스트리밍 응답 크기 제한");
             if(line.StartsWith("data:")){data.AppendLine(line[5..].TrimStart());if(data.Length>2*1024*1024)throw new SafeError("이벤트 크기 제한");continue;}
             if(line.Length!=0||data.Length==0)continue;
             string s=data.ToString().Trim();data.Clear();if(s=="[DONE]")break;
             using var doc=JsonDocument.Parse(s);var e=doc.RootElement;
             switch(Str(e,"type")){
                 case "response.output_text.delta":delta(Str(e,"delta"));break;
-                case "response.completed":return new("completed",Tokens(Prop(e,"response")),null);
-                case "response.incomplete":return new("failed",Tokens(Prop(e,"response")),"응답 미완료");
-                case "response.failed":case "error":return new("failed",Tokens(Prop(e,"response")),ErrorCode(e));
+                case "response.completed":
+                case "response.incomplete":
+                case "response.failed":
+                    var response=Prop(e,"response");
+                    var actual=Str(response,"model");
+                    var completed=Str(e,"type")=="response.completed";
+                    var declared=Str(response,"status");
+                    var responseId=Str(response,"id");
+                    bool exact=expectedModel!=null&&actual==expectedModel&&Regex.IsMatch(responseId,@"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")&&declared==(completed?"completed":Str(e,"type")=="response.incomplete"?"incomplete":"failed");
+                    if(expectedModel!=null&&!exact)return new("interrupted",Tokens(response),"공식 모델 또는 종료 상태 확인 불가",actual==""?null:actual);
+                    return new(completed?"completed":"failed",Tokens(response),completed?null:Str(e,"type")=="response.incomplete"?"응답 미완료":ErrorCode(e),actual==""?null:actual,exact,exact?responseId:null);
+                case "error":return new("failed",Tokens(Prop(e,"response")),ErrorCode(e));
             }
         }
         return new("failed",empty,"완료 이벤트 없이 연결 종료");
     }
+    // Legacy direct path kept until LEAD installs the common Host route.
     public async Task<Result> Run(Profile p,string model,string prompt,Action<string> delta,CancellationToken ct){
         await gate.WaitAsync(ct);try{
             p=await Access(p,ct);
-            using var req=new HttpRequestMessage(HttpMethod.Post,Resource+"/responses");
-            req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",p.Access);
-            req.Content=new StringContent(JsonSerializer.Serialize(new{model,input=new[]{new{role="user",content=prompt}},store=false,stream=true}),Encoding.UTF8,"application/json");
-            using var r=await http.SendAsync(req,HttpCompletionOption.ResponseHeadersRead,ct);
-            if(!r.IsSuccessStatusCode){
-                try{using var d=JsonDocument.Parse(await ReadSmall(r,ct));return new("failed",Tokens(default),ErrorCode(d.RootElement));}catch(JsonException){return new("failed",Tokens(default),"공식 응답 오류 (HTTP "+(int)r.StatusCode+")");}
-            }
-            using var stream=await r.Content.ReadAsStreamAsync(ct);return await ReadEvents(stream,delta,ct);
+            return await RunCore(p,model,prompt,delta,ct,null);
         }finally{gate.Release();}
+    }
+    async Task<Result> RunCore(Profile p,string model,string prompt,Action<string> delta,CancellationToken ct,string? expectedModel){
+        using var req=new HttpRequestMessage(HttpMethod.Post,Resource+"/responses");
+        req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",p.Access);
+        req.Content=new StringContent(JsonSerializer.Serialize(new{model,input=new[]{new{role="user",content=prompt}},store=false,stream=true}),Encoding.UTF8,"application/json");
+        using var r=await http.SendAsync(req,HttpCompletionOption.ResponseHeadersRead,ct);
+        if(!r.IsSuccessStatusCode){
+            try{using var d=JsonDocument.Parse(await ReadSmall(r,ct));return new("failed",Tokens(default),ErrorCode(d.RootElement));}catch(JsonException){return new("failed",Tokens(default),"공식 응답 오류 (HTTP "+(int)r.StatusCode+")");}
+        }
+        using var stream=await r.Content.ReadAsStreamAsync(ct);return await ReadEvents(stream,delta,ct,expectedModel);
+    }
+    // Called only by the trusted Host transport while its durable lease and
+    // dispatch intent are held. Do not call from public IPC or UI approval data.
+    // No accounting here: A06 settles the exact execution/reservation receipt.
+    internal async Task<BoundResult> RunBound(string account,string model,string prompt,int timeout,
+        Func<CancellationToken,Task<bool>> beforeLaunch,Action<string> delta,CancellationToken ct){
+        if(!Regex.IsMatch(account,@"^siwc-[0-9a-f]{64}$")||
+           !Regex.IsMatch(model,@"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")||
+           string.IsNullOrWhiteSpace(prompt)||prompt.Length>8000||prompt.Contains('\0')||
+           timeout<5||timeout>900||beforeLaunch==null)
+            throw new ArgumentException("Invalid bound execution");
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(timeout));
+        var token=deadline.Token;bool invoked=false,entered=false;
+        try{
+            await gate.WaitAsync(token);entered=true;
+            var p=Profiles().SingleOrDefault(x=>Slot(x)==account);
+            if(p==null)throw new SafeError("계정 연결이 해제되었습니다.");
+            p=await Access(p,token);
+            if(Slot(p)!=account||!ScopeOk(p.Scopes))throw new SafeError("계정 권한 불일치");
+            // Fresh exact official model list, never substitute a display label.
+            var models=await JsonRequest(Resource+"/models",HttpMethod.Get,null,token,p.Access);
+            if(!models.GetProperty("models").EnumerateArray().Any(x=>Str(x,"visibility")=="list"&&Str(x,"slug")==model))
+                throw new SafeError("선택 모델 사용 가능 여부 확인 실패");
+            if(!await beforeLaunch(token))throw new SafeError("실행 승인 또는 예약 변경");
+            token.ThrowIfCancellationRequested();
+            invoked=true;
+            var r=await RunCore(p,model,prompt,x=>{try{delta(x);}catch(Exception){}},token,model);
+            return new(r.TerminalVerified?r:r with{Status="interrupted"},true);
+        }catch(OperationCanceledException){
+            // Local stream cancellation is NOT a provider terminal receipt.
+            return new(new(invoked?"interrupted":"cancelled",Tokens(default),
+                "중단 또는 시간 초과",null,!invoked),invoked);
+        }catch(Exception){
+            return new(new("interrupted",Tokens(default),"공식 실행 또는 권한 확인 실패"),invoked);
+        }finally{if(entered)gate.Release();}
     }
     public async Task<bool> SignOut(Profile p,CancellationToken ct){
         await gate.WaitAsync(ct);try{
@@ -235,5 +302,23 @@ internal sealed class ChatGptService
         if(answer!="OK"||result.Status!="completed"||result.Tokens["total_tokens"]!=4||result.Tokens["thinking_tokens"]!=null)throw new Exception("SIWC stream regression");
         using var interrupted=new MemoryStream(Encoding.UTF8.GetBytes("data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n\n"));
         if(ReadEvents(interrupted,_=>{},CancellationToken.None).GetAwaiter().GetResult().Status!="failed")throw new Exception("false stream completion");
+        // Strict adapter fixtures: no real credential, connection or response.
+        foreach(var model in new[]{"fixture-model","other-model",""}){
+            var terminal="data: "+JsonSerializer.Serialize(new{type="response.completed",response=new{id="resp_fixture",model,status="completed",usage=new{input_tokens=1,total_tokens=2}}})+"\n\n";
+            using var bound=new MemoryStream(Encoding.UTF8.GetBytes(terminal));
+            var b=ReadEvents(bound,_=>{},CancellationToken.None,"fixture-model").GetAwaiter().GetResult();
+            if(b.TerminalVerified!=(model=="fixture-model")||b.Status!=(model=="fixture-model"?"completed":"interrupted")||
+               b.Tokens["thinking_tokens"]!=null)throw new Exception("strict model/terminal receipt");
+        }
+        ActivationA03DirectRequest.SelfTest();
+        using var missingId=new MemoryStream(Encoding.UTF8.GetBytes("data: {\"type\":\"response.completed\",\"response\":{\"model\":\"fixture-model\",\"status\":\"completed\"}}\n\n"));
+        if(ReadEvents(missingId,_=>{},CancellationToken.None,"fixture-model").GetAwaiter().GetResult().TerminalVerified)
+            throw new Exception("missing response ID accepted");
+        using var oversized=new MemoryStream(Encoding.UTF8.GetBytes("data: "+new string('x',2*1024*1024)));
+        try{ReadEvents(oversized,_=>{},CancellationToken.None,"fixture-model").GetAwaiter().GetResult();throw new Exception("oversized SSE accepted");}catch(SafeError){}
+        using var eof=new MemoryStream(Encoding.UTF8.GetBytes("data: [DONE]\n\n"));
+        if(ReadEvents(eof,_=>{},CancellationToken.None,"fixture-model").GetAwaiter().GetResult().TerminalVerified)
+            throw new Exception("missing bound terminal accepted");
+
     }
 }

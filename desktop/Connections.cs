@@ -80,7 +80,7 @@ internal sealed partial class MainWindow
     FrameworkElement BuildConnectionsNew()
     {
         StyleButton(detectButton,"CLI 설치 여부 다시 확인");detectButton.Click+=async(_,_)=>await DetectCli();
-        var panel=Stack(Label("AI 연결",23),Label("설치 여부와 계정 연결은 별도입니다. 공식 CLI 설치 및 로그인 후 연결하세요.",12,"muted"),detectButton,Label("사용 가능한 연동",12,"accent"),connectionCards);
+        var panel=Stack(Label("AI 연결",23),Label("설치 여부와 계정 연결은 별도입니다. 공식 CLI 설치 및 로그인 후 연결하세요.",12,"muted"),detectButton,connectionCards);
         foreach(var id in supported){
             var name=ProviderName(id);var row=new DockPanel{LastChildFill=true};
             var b=Btn("연결",async()=>await ToggleConnection(id),true);connectButtons[id]=b;var actions=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
@@ -142,11 +142,11 @@ internal sealed partial class MainWindow
     FrameworkElement BuildDashboardNew()
     {
         var stats=new Grid();for(int i=0;i<3;i++)stats.ColumnDefinitions.Add(new ColumnDefinition());
-        var s1=Stat("연결된 AI",dashCount,"직접 연결한 서비스");var s2=Stat("최근 작업",dashJobs,"최근 100개 기록");var s3=Stat("사용량 조회",dashQuota,"현재 연결 기준");
+        var s1=Stat("연결된 AI",dashCount);var s2=Stat("최근 작업",dashJobs,"최근 100개 기록");var s3=Stat("사용량 조회",dashQuota);
         foreach(var (el,i) in new[]{(s1,0),(s2,1),(s3,2)}){el.Margin=new Thickness(0,0,8,10);Put(stats,el,0,i);}
         dashJobs.Text="0";dashQuota.Text="—";
-        var top=Stack(Label("대시보드",25),Label("AI 작업과 사용량을 한눈에 확인하세요.",12,"muted"),stats,Label("연결된 AI 서비스",15),dashboardServices,
-            Label("구독 및 결제",15),SoftCard(Stack(Label("다음 갱신 · 수동 메모",11,"muted"),subscriptionText,Btn("구독 메모 설정",()=>Navigate("설정")))),Btn("새 작업 시작",()=>Navigate("채팅"),true));
+        var top=Stack(Label("대시보드",25),stats,Label("연결된 AI 서비스",15),dashboardServices,
+            Label("구독 및 결제",15),SoftCard(Stack(Label("다음 갱신 · 수동 메모",11,"muted"),subscriptionText,Btn("구독 메모 설정",()=>Navigate("설정")))) );
         return Card(Scroll(top));
     }
     FrameworkElement BuildUsageNew()=>Card(Scroll(Stack(Label("사용량",24),Label("직접 연동한 서비스의 공식 잔여량입니다. 초기화 시각은 공급자가 제공할 때만 표시합니다.",12,"muted"),usageOverview,tokenChart,Btn("사용량 새로고침",async()=>await Refresh(true)),Btn("작업별 사용량 이력",()=>Navigate("작업 관리")))));

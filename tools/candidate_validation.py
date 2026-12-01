@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import tempfile
 import xml.etree.ElementTree as ET
 from .worktree_review import git, patch_paths
@@ -77,18 +78,34 @@ def prepare(repo,candidate,base,python_runtime,*,profile="python",dotnet_runtime
     inp.mkdir();out.mkdir();source=inp/"source";source.mkdir()
     try:
         entries=git(candidate,"ls-files","--stage","-z").split(b"\x00")
-        total=0;count=0
+        total=0;count=0;manifest={};folded=set()
         for raw in entries:
             if not raw:continue
             meta,name=raw.split(b"\t",1)
             if meta.split()[0] not in (b"100644",b"100755") or meta.split()[-1]!=b"0":raise ValueError("Unsupported tree entry")
             relative=Path(os.fsdecode(name));src=candidate/relative
             if relative.is_absolute() or ".." in relative.parts or src.is_symlink() or not src.is_file() or candidate not in src.resolve().parents:raise ValueError("Unsafe snapshot path")
-            count+=1;total+=src.stat().st_size
+            for part in (src,*src.parents):
+                if part==candidate:break
+                info=part.lstat()
+                if part.is_symlink() or getattr(info,"st_file_attributes",0)&stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                    raise ValueError("Snapshot reparse point")
+            info=src.stat()
+            if info.st_nlink!=1:raise ValueError("Snapshot hardlink")
+            count+=1;total+=info.st_size
             if count>5000 or total>64*1024*1024:raise ValueError("Snapshot limit")
-            dst=source/relative;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dst)
+            with src.open("rb") as f:raw=f.read(info.st_size+1)
+            if len(raw)!=info.st_size:raise ValueError("Snapshot size changed")
+            key=relative.as_posix()
+            if key.casefold() in folded:raise ValueError("Snapshot case collision")
+            folded.add(key.casefold())
+            manifest[key]={"size":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+            dst=source/relative;dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(raw)
         if identity(repo,candidate,base)[3]!=digest:raise ValueError("Candidate changed")
-        (inp/"config.json").write_text(json.dumps({"base":base,"sha256":digest,"profile":profile}),encoding="utf-8")
+        manifest_raw=json.dumps(manifest,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()
+        snapshot_sha=hashlib.sha256(manifest_raw).hexdigest()
+        (inp/"manifest.json").write_bytes(manifest_raw)
+        (inp/"config.json").write_text(json.dumps({"base":base,"sha256":digest,"profile":profile,"snapshot_sha256":snapshot_sha}),encoding="utf-8")
         (inp/"runner.py").write_text(GUEST,encoding="utf-8")
         config=ET.Element("Configuration")
         for name,value in (("Networking","Disable"),("VGpu","Disable"),("ClipboardRedirection","Disable"),("PrinterRedirection","Disable"),("AudioInput","Disable"),("VideoInput","Disable")):ET.SubElement(config,name).text=value
@@ -98,7 +115,7 @@ def prepare(repo,candidate,base,python_runtime,*,profile="python",dotnet_runtime
         logon=ET.SubElement(config,"LogonCommand")
         ET.SubElement(logon,"Command").text=r'C:\YongLinkPython\python.exe C:\YongLinkInput\runner.py'
         wsb=folder/"validate.wsb";ET.ElementTree(config).write(wsb,encoding="utf-8",xml_declaration=True)
-        return {"config":str(wsb),"report":str(out/"report.json"),"base":base,"sha256":digest,"profile":profile,"sandbox_available":sandbox_available(),"status":"prepared_not_run"}
+        return {"config":str(wsb),"report":str(out/"report.json"),"base":base,"sha256":digest,"profile":profile,"snapshot_sha256":snapshot_sha,"snapshot_files":count,"snapshot_bytes":total,"sandbox_available":sandbox_available(),"status":"prepared_not_run"}
     except Exception:
         shutil.rmtree(folder,ignore_errors=True);raise
 

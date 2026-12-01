@@ -55,7 +55,6 @@ internal sealed partial class MainWindow
         }else{
             themeQuick=TitleButton(themeMode=="dark"?"☀":"☾",themeMode=="dark"?"라이트 모드":"다크 모드",()=>ApplyTheme(themeMode=="dark"?"light":"dark",true));right.Children.Add(themeQuick);
             right.Children.Add(TitleButton("↘","미니 위젯",ShowMini));
-            right.Children.Add(TitleButton("⚙","설정",()=>Navigate("설정")));
             right.Children.Add(TitleButton("−","최소화",()=>window.WindowState=WindowState.Minimized));
             right.Children.Add(TitleButton("□","최대화 / 복원",()=>window.WindowState=window.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized));
             right.Children.Add(TitleButton("×","미니 위젯으로 전환",ShowMini));
@@ -65,7 +64,6 @@ internal sealed partial class MainWindow
         brand.Children.Add(new Image{Source=AppIdentity.Icon(),Width=23,Height=23,Margin=new Thickness(0,0,7,0)});
         brand.Children.Add(new TextBlock{Text="Yong",FontWeight=FontWeights.SemiBold,FontSize=16,VerticalAlignment=VerticalAlignment.Center,Foreground=B("text")});
         brand.Children.Add(new TextBlock{Text="Link",FontWeight=FontWeights.SemiBold,FontSize=16,VerticalAlignment=VerticalAlignment.Center,Foreground=B("accent")});
-        if(!compact)brand.Children.Add(new TextBlock{Text="  /  AI WORKSPACE",FontSize=10,Foreground=B("muted"),VerticalAlignment=VerticalAlignment.Center});
         if(compact){
             WindowChrome.SetIsHitTestVisibleInChrome(brand,true);
             brand.Background=Brushes.Transparent;
@@ -88,9 +86,9 @@ internal sealed partial class MainWindow
         return B("google");
     }
     Border SoftCard(UIElement child, double pad=12)=>new(){Background=B("raised"),CornerRadius=new CornerRadius(8),Padding=new Thickness(pad),Margin=new Thickness(0,0,0,9),Child=child};
-    FrameworkElement Stat(string title,TextBlock value,string hint)
+    FrameworkElement Stat(string title,TextBlock value,string? hint=null)
     {
         value.FontSize=26;value.FontWeight=FontWeights.SemiBold;value.Foreground=B("text");
-        return SoftCard(Stack(Label(title,11,"muted"),value,Label(hint,11,"muted")));
+        return SoftCard(hint==null?Stack(Label(title,11,"muted"),value):Stack(Label(title,11,"muted"),value,Label(hint,11,"muted")));
     }
 }

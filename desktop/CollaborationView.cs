@@ -53,7 +53,7 @@ internal sealed partial class MainWindow
             Label("요청 (최대 2,500자)"),collaborationRequest,
             Label("텍스트 중심 · 전송 내용 확인 · 파일 수정/자동 재시도 없음. 병렬 실행은 독립 작업의 ChatGPT + Antigravity 조합 및 토큰 중단선 미설정에 한함.",11,"muted"),
             collaborationNew,collaborationOpen,collaborationState,collaborationNext,collaborationCancel,collaborationOutput,
-            Label("Git 변경 후보",16),Label("신뢰하는 깨끗한 Git 저장소에서만 사용. 원본 수정·병합·빌드 없음.",11,"muted"),generatePatch,reviewPatch,prepareCandidate,repairCandidate,mergeCandidate,patchResult)));
+            Label("Git 변경 후보",16),Label("신뢰하는 깨끗한 Git 저장소에서만 사용. 원본 수정·병합·빌드 없음.",11,"muted"),generatePatch,reviewPatch,prepareCandidate,repairCandidate,mergeCandidate,patchResult,BuildT019DevelopmentInspector())));
     }
     List<AgentChoice> CollaborationChoices(){
         var list=new List<AgentChoice>();

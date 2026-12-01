@@ -72,10 +72,13 @@ internal sealed partial class MainWindow
         string path=name switch{
             "대시보드"=>"M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z",
             "채팅"=>"M20,16 H9 L4,20 V5 H20 Z",
+            "실행 대기열"=>"M4,5 H20 M4,12 H20 M4,19 H20 M2,5 H2 M2,12 H2 M2,19 H2",
             "작업 관리"=>"M8,5 H21 M8,12 H21 M8,19 H21 M3,5 L4,6 L6,3 M3,12 L4,13 L6,10 M3,19 L4,20 L6,17",
+            PerformancePage=>"M2,12 H6 L9,5 L14,19 L17,12 H22",
             "사용량"=>"M4,20 V13 M12,20 V4 M20,20 V9 M2,22 H22",
             "AI 연결"=>"M9,15 L15,9 M8,17 L6,19 A4,4 0 0 1 0,13 L5,8 A4,4 0 0 1 11,8 M16,7 L18,5 A4,4 0 0 1 24,11 L19,16 A4,4 0 0 1 13,16",
             "AI 모델"=>"M12,2 L22,7 L12,12 L2,7 Z M2,12 L12,17 L22,12 M2,17 L12,22 L22,17",
+            "AI 스케줄러"=>"M3,5 H21 M3,12 H21 M3,19 H21 M7,3 V7 M17,10 V14 M11,17 V21",
             "AI 협업"=>"M3,4 H9 V10 H3 Z M15,14 H21 V20 H15 Z M9,7 H18 V14 M15,17 H6 V10",
             "모바일 연동"=>"M7,2 H17 A2,2 0 0 1 19,4 V20 A2,2 0 0 1 17,22 H7 A2,2 0 0 1 5,20 V4 A2,2 0 0 1 7,2 M10,18 H14",
             _=>"M12,3 V6 M12,18 V21 M3,12 H6 M18,12 H21 M5,5 L7,7 M17,17 L19,19 M5,19 L7,17 M17,7 L19,5 M12,8 A4,4 0 1 1 11.99,8 Z"
@@ -83,7 +86,7 @@ internal sealed partial class MainWindow
         var row=new StackPanel{Orientation=Orientation.Horizontal};
         var icon=new System.Windows.Shapes.Path{Data=Geometry.Parse(path),Width=17,Height=17,Stretch=Stretch.Uniform,StrokeThickness=1.6,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,Margin=new Thickness(0,0,11,0),VerticalAlignment=VerticalAlignment.Center};
         icon.SetBinding(System.Windows.Shapes.Path.StrokeProperty,new System.Windows.Data.Binding("Foreground"){RelativeSource=new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor,typeof(Button),1)});
-        row.Children.Add(icon);row.Children.Add(new TextBlock{Text=name,VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.Medium,FontSize=13});return row;
+        row.Children.Add(icon);row.Children.Add(new TextBlock{Text=name,VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.Medium,FontSize=name==PerformancePage?12:13});return row;
     }
     static double Luminance(Color c){
         double F(byte x){double s=x/255.0;return s<=0.04045?s/12.92:Math.Pow((s+0.055)/1.055,2.4);}

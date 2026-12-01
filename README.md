@@ -4,9 +4,13 @@ Local-first, open-source AI workspace and usage monitor for Windows.
 
 [프로젝트 포트폴리오 · 개발 현황 (한국어)](docs/PROJECT_PORTFOLIO.md)
 
-**Development snapshot (2026-11-28):** 106/106 backend regression tests passed; WPF build and UI self-test passed. Live multi-provider collaboration and Gemini CLI runtime validation remain pending.
+[Public source repository](https://github.com/Seyongski/YongLink)
 
 YongLink is a Windows WPF / .NET desktop application with a Python backend. It connects explicitly authorized official AI clients, tracks reported usage and task tokens, and supports independent per-user installation.
+
+## Current development snapshot — 0.1.0-alpha.6
+
+The T023 Plan Request TF corrections are integrated for manual acceptance testing. Native Codex/Antigravity automatic collaboration and production Runtime Host registration are still blocked/unverified. Local WPF/SQLite/DPAPI and synthetic-provider Planner tests passed; final full corrected regression and actual AI collaboration remain pending. This is not a stable or signed release. See [manual acceptance guide (한국어)](docs/MANUAL_ACCEPTANCE_ALPHA6.md).
 
 ## Features
 
@@ -58,8 +62,6 @@ T012 adds approved AI-generated bounded dependency graphs, user-supplied hypothe
 ## Mobile companion (T013 preview)
 
 The Windows desktop app has an opt-in mobile web companion using an ephemeral loopback-only Kestrel server and a random session bearer key. It displays connected models and reported quotas, accepts one pending text request at a time, requires explicit desktop approval before inference, and shows the current response, official token total when available, and job-scoped cancellation. Remote access is intended through a manually configured private Tailscale Serve HTTPS proxy, never Funnel or automatic port forwarding. Actual mobile/HTTPS and live mobile inference tests are pending. The current client is a responsive web page, not a native app; device-specific pairing, persistent mobile conversations and unattended remote execution are not enabled. Stop the mobile connection to revoke its key. See [Tailscale Serve documentation](https://tailscale.com/docs/features/tailscale-serve).
-
-[Mobile setup and verification (Korean)](docs/T013_MOBILE.md)
 
 ### Native mobile companion (Android development preview)
 

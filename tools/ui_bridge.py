@@ -59,9 +59,38 @@ def models(provider):
         try:p.wait(timeout=3)
         except subprocess.TimeoutExpired:p.kill();p.wait(timeout=3)
 
-def handle(req, usage=None, execution=None, cancel=None):
+def handle(req, usage=None, execution=None, cancel=None, execution_queue=None, scheduler=None, *, runtime_adapter=None):
     if req.get("version")!=1: raise ValueError("unsupported bridge version")
     action=req.get("action")
+    if action=="t023_runtime":
+        from .t023_wiring_facade import handle_runtime
+        return handle_runtime(req,send,adapter=runtime_adapter)
+    if action=="t022_read":
+        from .t022_read import handle_read
+        return handle_read(req,send,usage_path=usage.path if usage is not None else None)
+    if isinstance(action,str) and action.startswith("queue_"):
+        from .t017_dispatch import handle_queue
+        return handle_queue(req,send,usage=usage,manager=execution,cancel=cancel,queue=execution_queue)
+    if action=="mcp_fixture_check":
+        if set(req)!={"version","action"}:
+            raise PermissionError("fixed diagnostic only")
+        from .system_mcp_fixture import verify
+        send("mcp_fixture_check",data=verify())
+        return
+    if action=="t019_fixture_graph":
+        if set(req)!={"version","action"}:
+            raise PermissionError("fixed graph diagnostic only")
+        from .system_graph_fixture import preview
+        send("t019_fixture_graph",data=preview())
+        return
+    if action=="t020_status":
+        if set(req)!={"version","action"}:
+            raise PermissionError("scheduler status only")
+        if scheduler is None:
+            send("t020_status",configured=False)
+        else:
+            send("t020_status",configured=True,data=scheduler.status())
+        return
     if action=="detect_cli":
         # Only resolve native executable paths; no process launch, auth or network.
         send("cli_status",data={key:{"installed":bool(resolve())} for key,resolve in (("codex",resolve_codex),("antigravity-cli",resolve_agy))})
@@ -122,11 +151,16 @@ def handle(req, usage=None, execution=None, cancel=None):
     elif action=="models":
         send("models",provider=req["provider"],items=models(req["provider"]))
     elif action=="history":
-        with usage.db() as c:
-            where=" OR ".join("(provider=? AND account=?)" for _ in providers)
-            args=[v for provider in providers for v in (provider,slots[provider])]
-            rows=c.execute("SELECT id FROM tasks WHERE "+where+" ORDER BY started_at DESC LIMIT 100",args).fetchall() if providers else []
-        send("history",items=[usage.get_task(r["id"]) for r in rows])
+        selected={provider:slots[provider] for provider in providers}
+        if all(isinstance(account,str) and account.strip() for account in selected.values()):
+            send("history",items=usage.recent_tasks(selected))
+        else:
+            # Preserve legacy handling of unsupported slot values until separately approved.
+            with usage.db() as c:
+                where=" OR ".join("(provider=? AND account=?)" for _ in providers)
+                args=[v for provider,account in selected.items() for v in (provider,account)]
+                rows=c.execute("SELECT id FROM tasks WHERE "+where+" ORDER BY started_at DESC LIMIT 100",args).fetchall()
+            send("history",items=[usage.get_task(r["id"]) for r in rows])
     elif action=="run":
         if req.get("approved") is not True: raise PermissionError("approval required")
         if req.get("provider")=="claude-code":
@@ -177,7 +211,7 @@ def main():
         read=lambda size:os.read(sys.stdin.fileno(),size)
         req,pending=read_request(read)
         cancel=threading.Event()
-        if req.get("action")=="run":
+        if req.get("action") in ("run","queue_dispatch"):
             if pending:
                 for line in pending.split(b"\n")[:-1]:
                     try:
