@@ -30,6 +30,8 @@ internal sealed partial class MainWindow
         readonly TextBox name,goal,path,branch,sha,attempts,tokens,plannerCount,workerCount,validatorCount,reserve,input,output,inputRate,outputRate;
         readonly ComboBox mode=new();
         readonly CheckBox textOnly=new(){Content="텍스트 전용 (도구·파일 수정 없음)"};
+        readonly Button browseWorkspace,readGit;
+        readonly Dictionary<string,string> changingRole=new();
         readonly Button save,simulate,request,graph,git,refresh,newProject,back,planQueue,policyReview,policyApprove,policyRevoke,planCancel;
         sealed record ProviderChoice(string Provider,string Account,string Label){public override string ToString()=>Label;}
         sealed record ModelChoice(JsonElement Agent,string Label){public override string ToString()=>Label;}
@@ -57,7 +59,8 @@ internal sealed partial class MainWindow
             status=w.Label("조회 대기",12,"muted");estimate=w.Label("시뮬레이션을 실행하세요.",13);official=w.Label("공식 사용량: 미확인 · 추정치와 별개",12,"muted");step=w.Label("01 프로젝트 설정 → 02 계획 생성·검토 → 03 그래프에서 실행 승인",12,"muted");planState=w.Label("계획 미요청",12,"muted");blockedReason=w.Label("실행 조건 조회 필요",12,"muted");
             name=Box("프로젝트 이름",120);goal=Box("개발 목표",2500,true);path=Box("작업 경로",1024);branch=Box("기준 브랜치",200);sha=Box("기준 SHA",64);
             attempts=Box("최대 요청 시도",5);tokens=Box("보고 토큰 중단선",18);plannerCount=Box("Planner 예상 시도",5);workerCount=Box("Worker 예상 시도",5);validatorCount=Box("Validator 예상 시도",5);reserve=Box("재시도 예비",5);input=Box("요청당 예상 입력 토큰",9);output=Box("요청당 예상 출력 토큰",9);inputRate=Box("입력 USD/백만 토큰",16);outputRate=Box("출력 USD/백만 토큰",16);
-            textOnly.Foreground=w.B("text");textOnly.Checked+=(_,_)=>Changed();textOnly.Unchecked+=(_,_)=>Changed();
+            textOnly.Foreground=w.B("text");textOnly.Checked+=(_,_)=>{if(!loading){path.Clear();branch.Clear();sha.Clear();}Changed();};textOnly.Unchecked+=(_,_)=>Changed();
+            browseWorkspace=Button("작업 폴더 선택",BrowseWorkspaceAsync);readGit=Button("현재 Git 기준 불러오기",ReadGitAsync);
             mode.ItemsSource=new[]{"순차 교차 검수","의존성 기반 DAG","동적 재계획"};AutomationProperties.SetName(mode,"협업 방식");mode.SelectionChanged+=(_,_)=>Changed();
             refresh=Button("새로고침 / 재검증",RefreshAsync);newProject=Button("+ 새 프로젝트",NewAsync,true);back=Button("프로젝트 목록",BackAsync);
             save=Button("초안 저장",SaveAsync,true);simulate=Button("로컬 예산 시뮬레이션 / 조건 확인",SimulateAsync);request=Button("계획 생성 요청 (AI 호출)",RequestAsync,true);
@@ -69,8 +72,8 @@ internal sealed partial class MainWindow
             graph=Button("개발 그래프 / 실행 승인",()=>GoAsync("project-graph"));git=Button("Git 변경 후보",()=>GoAsync("project-git"));
             list.Children.Add(w.Label("협업 프로젝트 목록",18));list.Children.Add(Bar(newProject));list.Children.Add(rows);
             form.Children.Add(Bar(back,save,graph,git));form.Children.Add(step);form.Children.Add(planState);
-            var info=Section("프로젝트 정보",Field("프로젝트 이름",name),Field("작업 폴더",path),Field("기준 브랜치",branch),Field("기준 커밋 SHA (전체)",sha),Field("개발 요청 / 목표",goal),textOnly);
-            var assignment=Section("협업 방식 및 역할 분담",mode,w.Label("AI 제공자 → 세부 모델 선택. Worker/Validator는 모델 추가로 복수 배정 · 독립 검수 권장",11,"muted"),rolesPanel);
+            var info=Section("프로젝트 정보",Field("프로젝트 이름",name),textOnly,w.Label("텍스트 전용: 폴더와 Git 기준 불필요. 코드 프로젝트: Git 폴더 선택 후 현재 브랜치와 전체 SHA 자동 입력.",11,"muted"),Field("작업 폴더",path),Bar(browseWorkspace,readGit),Field("기준 브랜치",branch),Field("기준 커밋 SHA (전체)",sha),Field("개발 요청 / 목표",goal));
+            var assignment=Section("협업 방식 및 역할 분담",mode,w.Label("AI 제공자 → 세부 모델 선택. Worker/Validator는 복수 선택 가능 · 선택 변경 후 새 모델을 선택하면 교체",11,"muted"),rolesPanel);
             var budgetPanel=Section("예산 및 요청 시뮬레이션",Field("최대 요청 시도 (계획 포함)",attempts),Field("보고 토큰 중단선 (실제 과금 상한 아님)",tokens),Pair(Field("Planner",plannerCount),Field("Worker",workerCount)),Pair(Field("Validator",validatorCount),Field("재시도 예비",reserve)),Pair(Field("요청당 예상 입력 토큰",input),Field("요청당 예상 출력 토큰",output)),Pair(Field("선택: 입력 USD/백만",inputRate),Field("선택: 출력 USD/백만",outputRate)),simulate,estimate,official);
             var preflight=Section("실행 전 확인",w.Label("전역 동시 실행 한도: 1 · 자동 유료 전환 없음 · 승인된 범위/격리 검증 필요",12,"muted"),w.Label("계획 생성도 AI 호출입니다. 실행은 그래프 검토 후 별도 승인합니다.",12,"muted"),blockedReason,policyReview,policyApprove,policyRevoke,request,planCancel,planQueue);
             form.Children.Add(ResponsiveSettings(w.Stack(info,assignment),w.Stack(budgetPanel,preflight)));
@@ -91,12 +94,12 @@ internal sealed partial class MainWindow
         FrameworkElement Section(string title,params UIElement[] items){var s=w.Stack(w.Label(title,17));foreach(var x in items)s.Children.Add(x);var c=w.Card(s);c.Margin=new Thickness(0,6,0,8);c.Padding=new Thickness(12);return c;}
         static WrapPanel Bar(params UIElement[] items){var p=new WrapPanel();foreach(var x in items)p.Children.Add(x);return p;}
         void Show(bool detail){list.Visibility=detail?Visibility.Collapsed:Visibility.Visible;form.Visibility=detail?Visibility.Visible:Visibility.Collapsed;Update();}
-        void Reset(){loading=true;id=null;graphId=null;legacyReadOnly=false;planUncertain=false;pendingSave=pendingPlan=default;planRequestId=storedPlanRequestId=preparedPlanId=null;policySnapshot=planSnapshot=pendingControl=default;pendingControlAction=backendPendingControlId=null;policyRevision=null;policyUncertain=false;textOnly.IsChecked=false;persistedState="";projectReady=false;blockedUnknown=false;revision=projectRevision=null;name.Text=goal.Text=path.Text=branch.Text=sha.Text="";mode.SelectedIndex=1;attempts.Text="16";tokens.Text="240000";plannerCount.Text="2";workerCount.Text="8";validatorCount.Text="4";reserve.Text="2";input.Text="10000";output.Text="5000";inputRate.Text=outputRate.Text="";foreach(var set in desired.Values)set.Clear();loading=false;dirty=true;simCurrent=false;planState.Text="계획 미요청";RenderRoles();}
+        void Reset(){loading=true;id=null;graphId=null;legacyReadOnly=false;planUncertain=false;pendingSave=pendingPlan=default;planRequestId=storedPlanRequestId=preparedPlanId=null;policySnapshot=planSnapshot=pendingControl=default;pendingControlAction=backendPendingControlId=null;policyRevision=null;policyUncertain=false;textOnly.IsChecked=false;persistedState="";projectReady=false;blockedUnknown=false;revision=projectRevision=null;name.Text=goal.Text=path.Text=branch.Text=sha.Text="";mode.SelectedIndex=1;attempts.Text="16";tokens.Text="240000";plannerCount.Text="2";workerCount.Text="8";validatorCount.Text="4";reserve.Text="2";input.Text="10000";output.Text="5000";inputRate.Text=outputRate.Text="";changingRole.Clear();foreach(var set in desired.Values)set.Clear();loading=false;dirty=true;simCurrent=false;planState.Text="계획 미요청";RenderRoles();}
         void Changed(){if(loading)return;dirty=true;simCurrent=false;policySnapshot=default;policyRevision=null;official.Text="공식 사용량/조건: 재검증 필요";Update();}
         string Mode()=>mode.SelectedIndex switch{0=>"review",1=>"dag",2=>"dynamic",_=>""};
         JsonElement[] Selected(string role)=>agents.Where(a=>desired[role].Contains(T022ProjectPolicy.Key(a))).ToArray();
         bool RoleValid()=>T022ProjectPolicy.ValidRoles(Selected("planner"),Selected("worker"),Selected("validator"))&&desired.All(x=>Selected(x.Key).Length==x.Value.Count);
-        bool WorkspaceValid()=>textOnly.IsChecked==true?Cap("plan.get")&&string.IsNullOrWhiteSpace(path.Text)&&string.IsNullOrWhiteSpace(branch.Text)&&string.IsNullOrWhiteSpace(sha.Text):T022ProjectPolicy.ValidPath(path.Text)&&T022ProjectPolicy.ValidBranch(branch.Text)&&T022ProjectPolicy.ValidSha(sha.Text);
+        bool WorkspaceValid()=>textOnly.IsChecked==true?string.IsNullOrWhiteSpace(path.Text)&&string.IsNullOrWhiteSpace(branch.Text)&&string.IsNullOrWhiteSpace(sha.Text):T022ProjectPolicy.ValidPath(path.Text)&&T022ProjectPolicy.ValidBranch(branch.Text)&&T022ProjectPolicy.ValidSha(sha.Text);
         bool InputValid()=>!string.IsNullOrWhiteSpace(name.Text)&&!string.IsNullOrWhiteSpace(goal.Text)&&WorkspaceValid()&&Mode()!=""&&RoleValid();
         T022ProjectPolicy.Estimate? Estimate(){if(!T022ProjectPolicy.Int(plannerCount.Text,out var p)||!T022ProjectPolicy.Int(workerCount.Text,out var x)||!T022ProjectPolicy.Int(validatorCount.Text,out var v)||!T022ProjectPolicy.Int(reserve.Text,out var r)||!T022ProjectPolicy.Long(input.Text,out var i)||!T022ProjectPolicy.Long(output.Text,out var o)||!T022ProjectPolicy.Rate(inputRate.Text,out var ir)||!T022ProjectPolicy.Rate(outputRate.Text,out var orate))return null;return T022ProjectPolicy.Simulate(p,x,v,r,i,o,ir,orate);}
         long? Limit(TextBox t)=>T022ProjectPolicy.Long(t.Text,out var n)?n:null;
@@ -117,7 +120,10 @@ internal sealed partial class MainWindow
             policyRevoke.IsEnabled=active&&!legacyReadOnly&&!dirty&&!policyUncertain&&projectReady&&projectRevision==revision&&preparedPlanId!=null&&Cap("policy.revoke")&&
                 ((policyRevision==revision&&T022ProjectPolicy.ActionAllowed(policySnapshot,"policy.revoke"))||(simCurrent&&T022ProjectPolicy.ActionAllowed(simulation,"policy.revoke"))||(planRequestId!=null&&T022ProjectPolicy.PlanStatusMatches(planSnapshot,id!,planRequestId)&&T022ProjectPolicy.ActionAllowed(planSnapshot,"policy.revoke")));
             planCancel.IsEnabled=active&&!policyUncertain&&id!=null&&planRequestId!=null&&projectReady&&projectRevision==revision&&Cap("queue.cancel")&&T022ProjectPolicy.ExactCancelReady(planSnapshot,id,planRequestId);
-            textOnly.IsEnabled=active&&preparedPlanId==null&&!policyUncertain&&!legacyReadOnly&&!blockedUnknown&&graphId==null&&Cap("plan.get");
+            textOnly.IsEnabled=active&&preparedPlanId==null&&!policyUncertain&&!legacyReadOnly&&!blockedUnknown&&graphId==null&&Cap("project.save_draft");
+            bool workspaceEditable=textOnly.IsEnabled&&textOnly.IsChecked!=true;
+            path.IsReadOnly=branch.IsReadOnly=sha.IsReadOnly=!workspaceEditable;
+            browseWorkspace.IsEnabled=workspaceEditable;readGit.IsEnabled=workspaceEditable&&T022ProjectPolicy.ValidPath(path.Text);
             planQueue.IsEnabled=active&&id!=null&&planRequestId!=null&&Cap("queue.list");
             request.IsEnabled=active&&!blockedUnknown&&id!=null&&graphId==null&&persistedState=="draft"&&!policyUncertain&&T022ProjectPolicy.CanRequest(projectReady&&!dirty&&projectRevision==revision,simCurrent&&agentCurrent,RoleValid()&&(PolicyRoutePresent()?PolicyDomain()&&PlannerRoleConfig()&&preparedPlanId!=null&&T022ProjectPolicy.PlannerOnlyReady(simulation,Selected("planner")):T022ProjectPolicy.DispatchReady(Selected("planner").Concat(Selected("worker")).Concat(Selected("validator")).ToArray())),BudgetValid(),Cap("plan.request")&&Cap("plan.get"),T022ProjectPolicy.QuotaReady(simulation));
             blockedReason.Text=request.IsEnabled?"Planner 요청 가능 · 실제 승인은 Host에서 별도 확인":
@@ -136,9 +142,26 @@ internal sealed partial class MainWindow
                 bool editable=RoleEditable();
                 picker.Provider.IsEnabled=editable&&picker.Provider.Items.Count>0;
                 picker.Model.IsEnabled=editable&&picker.Model.Items.Count>0;
-                picker.Add.IsEnabled=editable&&picker.Model.SelectedItem is ModelChoice m&&T022ProjectPolicy.Eligible(m.Agent)&&!desired[role].Contains(T022ProjectPolicy.Key(m.Agent))&&(role=="planner"||desired[role].Count<16);
+                picker.Add.IsEnabled=editable&&picker.Model.SelectedItem is ModelChoice m&&T022ProjectPolicy.Eligible(m.Agent)&&!desired[role].Contains(T022ProjectPolicy.Key(m.Agent))&&(role=="planner"||desired[role].Count<16||changingRole.ContainsKey(role));
                 foreach(var button in picker.Assigned.Children.OfType<Button>())button.IsEnabled=editable;
             }
+        }
+        async Task BrowseWorkspaceAsync(){
+            if(!browseWorkspace.IsEnabled)return;
+            var dialog=new Microsoft.Win32.OpenFolderDialog{Title="Git 프로젝트 작업 폴더 선택",Multiselect=false};
+            if(T022ProjectPolicy.ValidPath(path.Text))dialog.InitialDirectory=path.Text;
+            if(dialog.ShowDialog(w)!=true)return;
+            path.Text=dialog.FolderName;branch.Clear();sha.Clear();await ReadGitAsync();
+        }
+        async Task ReadGitAsync(){
+            if(!readGit.IsEnabled)return;
+            string selected=path.Text.Trim();
+            await Run(async ct=>{
+                var result=await T022GitWorkspace.ReadAsync(selected,ct);
+                if(result==null){status.Text="Git 작업 폴더 / 현재 브랜치 / 커밋 확인 실패 · Git 저장소와 커밋을 확인하세요. (detached HEAD는 브랜치 선택 필요)";return;}
+                path.Text=result.Root;branch.Text=result.Branch;sha.Text=result.Sha;
+                status.Text="현재 Git 기준 확인 · 초안 저장 가능 (파일/브랜치 변경 없음)";
+            });
         }
         async Task Run(Func<CancellationToken,Task> work){if(busy||lifetime==null)return;busy=true;var completed=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);idle=completed;Update();var ct=lifetime.Token;try{await work(ct);}catch(OperationCanceledException){status.Text="조회 또는 요청 취소 · 결과 미확인 시 재조회하세요.";simCurrent=false;}catch(Exception){status.Text="요청 실패 / 응답 미확인 · 새로고침 후 상태를 확인하세요.";simCurrent=false;agentCurrent=false;}finally{busy=false;Update();completed.TrySetResult(true);}}
         async Task<JsonElement> Read(string action,string? projectId,object? payload,CancellationToken ct,bool mutation=false){
@@ -170,9 +193,13 @@ internal sealed partial class MainWindow
                 }
                 if(agent.ValueKind==JsonValueKind.Object&&!T022ProjectPolicy.True(agent,"dispatch_eligible"))title+=" · "+T022ProjectPolicy.Reason(T022ProjectPolicy.Text(agent,"reason_code","실행 자격 미확인"));
                 panel.Children.Add(w.Label(title,12,"muted"));
-                var remove=Button("선택 해제",()=>{if(RoleEditable()){desired[role].Remove(key);RenderAssigned(role);Changed();}return Task.CompletedTask;});
-                AutomationProperties.SetName(remove,role+" 선택 해제 "+title);
-                panel.Children.Add(remove);
+                var change=Button(changingRole.GetValueOrDefault(role)==key?"변경 취소":"선택 변경",()=>{if(RoleEditable()){
+                    if(changingRole.GetValueOrDefault(role)==key)changingRole.Remove(role);
+                    else{changingRole[role]=key;var picker=rolePickers[role];picker.Provider.Focus();}
+                    RenderAssigned(role);Update();}return Task.CompletedTask;});
+                AutomationProperties.SetName(change,role+" 선택 변경 "+title);
+                panel.Children.Add(change);
+                if(role!="planner"&&desired[role].Count>1){var remove=Button("제거",()=>{if(RoleEditable()){desired[role].Remove(key);changingRole.Remove(role);RenderAssigned(role);Changed();}return Task.CompletedTask;});panel.Children.Add(remove);}
             }
         }
         void PopulateModels(string role){
@@ -186,8 +213,10 @@ internal sealed partial class MainWindow
         void AddRole(string role){
             if(!RoleEditable()||rolePickers[role].Model.SelectedItem is not ModelChoice m||!T022ProjectPolicy.Eligible(m.Agent))return;
             string key=T022ProjectPolicy.Key(m.Agent);
-            if(desired[role].Contains(key)||(role!="planner"&&desired[role].Count>=16))return;
+            if(desired[role].Contains(key)||(role!="planner"&&desired[role].Count>=16&&!changingRole.ContainsKey(role)))return;
             if(role=="planner")desired[role].Clear();
+            else if(changingRole.TryGetValue(role,out var previous))desired[role].Remove(previous);
+            changingRole.Remove(role);
             desired[role].Add(key);RenderAssigned(role);Changed();
         }
         static DataTemplate RoleLabelTemplate(){
@@ -197,7 +226,7 @@ internal sealed partial class MainWindow
             return new DataTemplate{VisualTree=text};
         }
         void RenderRoles(){
-            loading=true;rolesPanel.Children.Clear();rolePickers.Clear();
+            loading=true;changingRole.Clear();rolesPanel.Children.Clear();rolePickers.Clear();
             var providers=connectedProviders.GroupBy(a=>(Provider:T022ProjectPolicy.Text(a,"provider_id"),Account:T022ProjectPolicy.Text(a,"account_slot")))
                 .Where(g=>g.Key.Provider.Length>0&&g.Key.Account.Length>0)
                 .Select(g=>new ProviderChoice(g.Key.Provider,g.Key.Account,ProviderName(g.Key.Provider))).ToArray();
@@ -209,7 +238,7 @@ internal sealed partial class MainWindow
                 var model=new ComboBox{ItemTemplate=RoleLabelTemplate(),Margin=new Thickness(0,2,0,4),ToolTip="먼저 AI 제공자를 선택하세요."};
                 TextSearch.SetTextPath(provider,"Label");TextSearch.SetTextPath(model,"Label");
                 AutomationProperties.SetName(provider,role+" AI 제공자 선택");AutomationProperties.SetName(model,role+" 세부 모델 선택");
-                var add=Button(role=="planner"?"Planner 선택 / 변경":"모델 추가",()=>{AddRole(role);return Task.CompletedTask;},true);
+                var add=Button(role switch{"planner"=>"Planner 선택","worker"=>"Worker 선택",_=>"Validator 선택"},()=>{AddRole(role);return Task.CompletedTask;},true);
                 var selected=new StackPanel();
                 rolePickers[role]=new(provider,model,add,selected);
                 provider.SelectionChanged+=(_,_)=>{PopulateModels(role);if(!loading)Update();};

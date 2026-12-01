@@ -77,7 +77,7 @@ internal sealed partial class MainWindow
         try{
             string account=accounts[id],scope=ConversationWorkspace(id);
             candidate=ConversationScope(id)?conversation!:ConversationStore.Create(id,account,scope);
-            if(candidate.Turns.LastOrDefault()?.Status=="pending"){status.Text="중단 요청 복원 후 새 실행을 승인하세요.";return false;}
+            if(candidate.Turns.LastOrDefault()?.Status=="pending"){status.Text="중단 요청 복원 후 직접 다시 전송하세요.";return false;}
             context=ConversationStore.Build(candidate,input);return true;
         }catch(Exception){status.Text="대화 범위 또는 저장 상태 확인 실패";return false;}
     }

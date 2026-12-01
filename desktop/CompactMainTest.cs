@@ -9,7 +9,7 @@ internal sealed partial class MainWindow
 {
     void CompactMainSelfTest(){
         string[] removed={"/ AI WORKSPACE","AI 작업과 사용량을 한눈에 확인하세요.","직접 연결한 서비스","현재 연결 기준","새 작업 시작","공식 잔여량 · 연결된 서비스","자동 조회: 메인","사용 가능한 연동","공급자별 공식 모델 목록 · 모델을 선택해 채팅에서 사용하세요."};
-        string[] retained={"최근 100개 기록","구독 및 결제","독립 작업 · 기존 계정 사용 · 파일 편집 권한 제한","요청을 입력하세요 (Enter: 줄바꿈 / 실행 버튼으로 전송)","SQLite에 기록된 최근 100개 작업 · 항목 선택 시 토큰 상세","직접 연동한 서비스의 공식 잔여량입니다. 초기화 시각은 공급자가 제공할 때만 표시합니다.","자동 사용량 조회 · 메인 화면","자동 사용량 조회 · 미니 위젯"};
+        string[] retained={"최근 100개 기록","구독 및 결제","독립 작업 · 기존 계정 사용 · 파일 편집 권한 제한","Enter: 줄바꿈 · Alt+Enter / 실행: 바로 전송 · 연결 계정 사용량 차감 가능","SQLite에 기록된 최근 100개 작업 · 항목 선택 시 토큰 상세","직접 연동한 서비스의 공식 잔여량입니다. 초기화 시각은 공급자가 제공할 때만 표시합니다.","자동 사용량 조회 · 메인 화면","자동 사용량 조회 · 미니 위젯"};
         foreach(string mode in new[]{"dark","light"}){
             ApplyTheme(mode,false);
             var labels=new HashSet<string>();

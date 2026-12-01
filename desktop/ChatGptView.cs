@@ -137,7 +137,6 @@ internal sealed partial class MainWindow
     async Task RunChatGpt(string input,string? mid){
         if(chatProfile==null||mid==null||!catalogs.GetValueOrDefault("chatgpt",new()).Any(m=>m.Id==mid)){status.Text="ChatGPT 계정 및 모델을 선택하세요.";return;}
         if(!PrepareConversation("chatgpt",input,out var context,out var candidate))return;
-        if(ThemedDialog(this,$"ChatGPT / {mid}\n현재 계정의 구독 사용량이 차감될 수 있습니다.\n{ContextNotice(context)}\n텍스트 요청 1회를 실행할까요? (로컬 파일/도구 전송 없음)","실행 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         if(!StartConversation(candidate,input))return;
         var p=chatProfile;SetBusy(true);answer="";UpdateActivity("응답 대기 중");liveAnswer.Text="응답 대기 중…";liveAnswer.Visibility=Visibility.Visible;Append("나 · "+input);prompt.Clear();
         using var c=new CancellationTokenSource();chatCancel=c;string outcome="interrupted";

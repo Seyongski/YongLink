@@ -138,6 +138,9 @@ internal sealed partial class MainWindow
         }
         var name=Required("name",160);var goal=Required("goal",8000);
         var workspace=Optional("workspace",1024);var branch=Optional("base_branch",200);var sha=Optional("base_sha",64);
+        var profile=T022Text(payload,"profile")??"code";
+        if(profile is not ("text" or "code" or "python" or "dotnet"))throw new InvalidDataException("Draft profile");
+        if(profile=="text"&&(workspace.Length>0||branch.Length>0||sha.Length>0))throw new InvalidDataException("Text draft workspace");
         if(workspace.Length>0&&!Path.IsPathFullyQualified(workspace))throw new InvalidDataException("Workspace");
         if(sha.Length>0&&((sha.Length!=40&&sha.Length!=64)||sha.Any(c=>!Uri.IsHexDigit(c))))throw new InvalidDataException("Base SHA");
         var mode=Required("mode",20);
@@ -159,7 +162,7 @@ internal sealed partial class MainWindow
             }
             assigned.Add(role,list.ToArray());
         }
-        return T022Json(new{id,name,goal,workspace,base_branch=branch,base_sha=sha,mode,roles=assigned,
+        return T022Json(new{id,name,goal,profile,workspace,base_branch=branch,base_sha=sha,mode,roles=assigned,
             budget,
             graph_id=(string?)null,state="draft",revision=rev,updated_at=DateTimeOffset.UtcNow});
     }

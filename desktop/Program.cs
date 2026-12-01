@@ -221,9 +221,13 @@ internal sealed partial class MainWindow : Window
         Put(g,BuildChatDocument(),1);
         StyleBox(prompt,true);prompt.FontSize=15;prompt.BorderThickness=new Thickness(0);prompt.Background=B("raised");System.Windows.Automation.AutomationProperties.SetName(prompt,"AI 요청 입력");System.Windows.Automation.AutomationProperties.SetName(transcript,"대화 내용");prompt.MinHeight=90;prompt.MaxHeight=180;prompt.MaxLength=8000;
         // Native TextBox owns the IME composition. No watermark overlay, no TextChanged rewriting,
-        // and no Enter shortcut that could submit an unfinished Korean composition.
+        // Plain Enter stays a newline; only explicit Alt+Enter sends, never an IME-processed key.
+        prompt.PreviewKeyDown+=async(_,e)=>{
+            if(!IsChatSendShortcut(e.Key,e.SystemKey,Keyboard.Modifiers,e.IsRepeat))return;
+            e.Handled=true;if(run.IsEnabled)await RunTask();
+        };
         liveAnswer.Foreground=B("accent");liveAnswer.TextWrapping=TextWrapping.Wrap;liveAnswer.MaxHeight=100;liveAnswer.Visibility=Visibility.Collapsed;
-        var bottom=Stack(liveAnswer,Label("요청을 입력하세요 (Enter: 줄바꿈 / 실행 버튼으로 전송)",11,"muted"),prompt);
+        var bottom=Stack(liveAnswer,Label("Enter: 줄바꿈 · Alt+Enter / 실행: 바로 전송 · 연결 계정 사용량 차감 가능",11,"muted"),prompt);
         var bar=new DockPanel();var rb=new StackPanel{Orientation=Orientation.Horizontal};
         StyleButton(run,"↑  실행",true);run.Click+=async(_,_)=>await RunTask();StyleButton(cancel,"취소");cancel.Click+=async(_,_)=>await CancelTask();
         rb.Children.Add(run);rb.Children.Add(cancel);DockPanel.SetDock(rb,Dock.Right);bar.Children.Add(rb);
@@ -394,6 +398,8 @@ internal sealed partial class MainWindow : Window
     }
     void SetBusy(bool running){working=running;run.IsEnabled=!working&&!refreshing&&CanUse(SelectedProvider())&&(SelectedProvider()!="gemini-cli"||geminiExecutionReady)&&(SelectedProvider()!="claude-code"||claudeExecutionReady);cancel.IsEnabled=working;provider.IsEnabled=!working&&!refreshing&&linked.Count>0;model.IsEnabled=provider.IsEnabled;loadModels.IsEnabled=provider.IsEnabled;refresh.IsEnabled=!working&&!refreshing&&linked.Count>0;foreach(var b in connectButtons.Values)b.IsEnabled=!working&&!refreshing&&!detectingCli;foreach(var b in installButtons.Values)b.IsEnabled=!working&&!refreshing&&!detectingCli;detectButton.IsEnabled=!working&&!refreshing&&!detectingCli;state.Text=working?"실행 중":refreshing?"조회 중":"준비";UpdateActivity(state.Text);UpdateChatButtons();UpdateModelCards();UpdateConversationControls();UpdateGeminiControls();UpdateClaudeControls();UpdateCollaborationControls();UpdateMobileControls();}
     void Append(string text)=>AddChat(text);
+    internal static bool IsChatSendShortcut(Key key,Key systemKey,ModifierKeys modifiers,bool repeat)=>
+        !repeat&&modifiers==ModifierKeys.Alt&&(key==Key.Enter||key==Key.System&&systemKey==Key.Enter);
     async Task RunTask(){
         if(working||refreshing||bridge.Running)return;string input=prompt.Text;
         if(string.IsNullOrWhiteSpace(input)){status.Text="요청을 입력하세요.";return;}
@@ -403,7 +409,8 @@ internal sealed partial class MainWindow : Window
         if(id=="gemini-cli"&&(!geminiExecutionReady||mid==null)){status.Text="Gemini CLI 실행 격리 검증 또는 모델 선택 필요";return;}
         if(id is not ("gemini-cli" or "claude-code")&&!Directory.Exists(workspace.Text)){status.Text="작업 폴더 확인 필요";return;}
         if(!PrepareConversation(id,input,out var context,out var candidate))return;
-        if(ThemedDialog(this,$"{id} / {mid??"기본 모델"}\n현재 인증 계정의 사용량이 차감될 수 있습니다.\n{ContextNotice(context)}\n{(id is "gemini-cli" or "claude-code"?"API 사용 비용이 발생할 수 있습니다. 텍스트 요청을 승인하시겠습니까?":"읽기 전용/Plan 작업을 승인하시겠습니까?")}","실행 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        // The explicit send action authorizes this ordinary chat request. API billing still requires explicit confirmation.
+        if((id is "gemini-cli" or "claude-code")&&ThemedDialog(this,$"{id} / {mid??"기본 모델"}\n현재 인증 계정의 사용량이 차감될 수 있습니다.\n{ContextNotice(context)}\n{(id is "gemini-cli" or "claude-code"?"API 사용 비용이 발생할 수 있습니다. 텍스트 요청을 승인하시겠습니까?":"읽기 전용/Plan 작업을 승인하시겠습니까?")}","실행 승인",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         if(!StartConversation(candidate,input))return;
         SetBusy(true);answer="";UpdateActivity("응답 대기 중");liveAnswer.Text="응답 대기 중…";liveAnswer.Visibility=Visibility.Visible;Append("나 · "+input);prompt.Clear();status.Text="작업 시작";
         string outcome="interrupted";
@@ -444,6 +451,13 @@ internal sealed partial class MainWindow : Window
         ConversationStore.SelfTest();
         CollaborationStore.SelfTest();
         CollaborationPolicySelfTest();
+        if(!IsChatSendShortcut(Key.System,Key.Enter,ModifierKeys.Alt,false)||
+           !IsChatSendShortcut(Key.Enter,Key.None,ModifierKeys.Alt,false)||
+           IsChatSendShortcut(Key.Enter,Key.None,ModifierKeys.None,false)||
+           IsChatSendShortcut(Key.Enter,Key.None,ModifierKeys.Alt,true)||
+           IsChatSendShortcut(Key.ImeProcessed,Key.Enter,ModifierKeys.Alt,false)||
+           IsChatSendShortcut(Key.Enter,Key.None,ModifierKeys.Control|ModifierKeys.Alt,false))
+            throw new Exception("alpha7 chat shortcut contract");
         T022WiringSelfTest();
         T022GraphGitPolicySelfTest();
         T022GraphGitConstructionSelfTest();

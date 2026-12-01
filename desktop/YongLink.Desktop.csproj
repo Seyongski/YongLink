@@ -9,7 +9,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>YongLink</AssemblyName>
-    <Version>0.1.0-alpha.6</Version>
+    <Version>0.1.0-alpha.7</Version>
     <ApplicationIcon>assets/YongLink.ico</ApplicationIcon>
     <Product>YongLink</Product>
     <Description>YongLink AI Workspace</Description>

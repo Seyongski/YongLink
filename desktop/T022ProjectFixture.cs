@@ -91,6 +91,22 @@ internal sealed partial class MainWindow
                 }
                 foreach(var role in page.rolePickers.Keys)Choose(role,a);
                 Check(page.RoleValid()&&page.save.IsEnabled&&!page.request.IsEnabled,"single default model draft allowed not dispatch");
+                Check(page.textOnly.IsEnabled&&!page.Cap("plan.get"),"alpha7 text mode selectable with host absent");
+                page.textOnly.IsChecked=true;
+                Check(page.path.Text==""&&page.branch.Text==""&&page.sha.Text==""&&page.path.IsReadOnly&&page.save.IsEnabled&&!page.request.IsEnabled,"alpha7 text draft no Git required; execution remains blocked");
+                var textPayload=T022ProjectPolicy.Json(page.Payload());
+                Check(T022ProjectPolicy.Text(textPayload,"profile")=="text"&&T022ProjectPolicy.Get(textPayload,"workspace").ValueKind==JsonValueKind.Null,"alpha7 text payload");
+                page.textOnly.IsChecked=false;
+                Check(!page.path.IsReadOnly&&page.browseWorkspace.IsEnabled&&!page.save.IsEnabled,"alpha7 code mode requires Git fields");
+                page.path.Text=Path.GetTempPath();page.branch.Text="feature/u01";page.sha.Text=new string('a',40);
+                var gitFixture=Environment.GetEnvironmentVariable("YONGLINK_ALPHA7_GIT_FIXTURE");
+                if(!string.IsNullOrEmpty(gitFixture)){
+                    var gitInfo=await T022GitWorkspace.ReadAsync(gitFixture,CancellationToken.None);
+                    Check(gitInfo!=null&&gitInfo.Branch=="alpha7-fixture"&&T022ProjectPolicy.ValidSha(gitInfo.Sha),"alpha7 actual read-only Git metadata");
+                    page.path.Text=gitFixture;await page.ReadGitAsync();
+                    Check(page.branch.Text==gitInfo!.Branch&&page.sha.Text==gitInfo.Sha,"alpha7 Git auto-fill");
+                    page.path.Text=Path.GetTempPath();page.branch.Text="feature/u01";page.sha.Text=new string('a',40);
+                }
                 available=new[]{a,b,unsupported};await page.RefreshAsync();
                 Choose("worker",b);
                 var sample=page.rolePickers["worker"];
@@ -112,6 +128,11 @@ internal sealed partial class MainWindow
                 Check(page.Selected("worker").Length==2&&!workerPicker.Add.IsEnabled,"multiple workers and unsupported disabled");
                 workerPicker.Provider.SelectedItem=workerPicker.Provider.Items.Cast<ProviderChoice>().Single(x=>x.Provider=="no-model");
                 Check(workerPicker.Model.Items.Count==0&&!workerPicker.Add.IsEnabled,"connected provider without eligible models");
+                Check((string)page.rolePickers["planner"].Add.Content=="Planner 선택"&&(string)page.rolePickers["worker"].Add.Content=="Worker 선택"&&(string)page.rolePickers["validator"].Add.Content=="Validator 선택","alpha7 role labels");
+                var plannerChange=page.rolePickers["planner"].Assigned.Children.OfType<Button>().Single();
+                Check((string)plannerChange.Content=="선택 변경","alpha7 assigned label");
+                plannerChange.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                Check(page.Selected("planner").Length==1&&page.changingRole.ContainsKey("planner"),"alpha7 change retains old selection until replacement");
                 Choose("planner",b);Check(page.Selected("planner").Length==1&&T022ProjectPolicy.Key(page.Selected("planner")[0])==T022ProjectPolicy.Key(b),"planner replacement");
                 Choose("planner",a);
                 for(int i=0;i<3;i++){page.mode.SelectedIndex=i;Check(page.Mode()==new[]{"review","dag","dynamic"}[i],"mode "+i);}

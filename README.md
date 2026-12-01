@@ -8,9 +8,9 @@ Local-first, open-source AI workspace and usage monitor for Windows.
 
 YongLink is a Windows WPF / .NET desktop application with a Python backend. It connects explicitly authorized official AI clients, tracks reported usage and task tokens, and supports independent per-user installation.
 
-## Current development snapshot — 0.1.0-alpha.6
+## Current development snapshot — 0.1.0-alpha.7
 
-The T023 Plan Request TF corrections are integrated for manual acceptance testing. Native Codex/Antigravity automatic collaboration and production Runtime Host registration are still blocked/unverified. Local WPF/SQLite/DPAPI and synthetic-provider Planner tests passed; final full corrected regression and actual AI collaboration remain pending. This is not a stable or signed release. See [manual acceptance guide (한국어)](docs/MANUAL_ACCEPTANCE_ALPHA6.md).
+The T023 Plan Request TF corrections and alpha.7 manual-review UI improvements are integrated for manual acceptance testing. Ordinary linked Codex/Antigravity/ChatGPT chat sends directly (Alt+Enter); text-only drafts can be prepared without Git, and code drafts can read the current Git branch and full commit SHA. Native Codex/Antigravity automatic collaboration and production Runtime Host registration are still blocked/unverified. Local WPF/SQLite/DPAPI and synthetic-provider Planner tests passed; final full corrected regression and actual AI collaboration remain pending. This is not a stable or signed release. See [manual acceptance guide (한국어)](docs/MANUAL_ACCEPTANCE_ALPHA7.md).
 
 ## Features
 

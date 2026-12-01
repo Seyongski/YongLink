@@ -40,6 +40,19 @@ internal sealed partial class MainWindow
             var draft=T022DraftProject(payload,id,1,JsonSerializer.SerializeToElement(Array.Empty<object>()));
             if(draft.GetProperty("state").GetString()!="draft"||draft.GetProperty("graph_id").ValueKind!=JsonValueKind.Null)
                 throw new Exception("T022 draft claims execution");
+            var textPayload=JsonSerializer.Deserialize<System.Collections.Generic.Dictionary<string,JsonElement>>(payload.GetRawText())!;
+            textPayload["profile"]=JsonSerializer.SerializeToElement("text");
+            var textDraft=T022DraftProject(JsonSerializer.SerializeToElement(textPayload),id,2,JsonSerializer.SerializeToElement(Array.Empty<object>()));
+            if(textDraft.GetProperty("profile").GetString()!="text"||textDraft.GetProperty("workspace").GetString()!="")
+                throw new Exception("alpha7 text profile draft");
+            restarted.Save(1,"text-fixture","digest-text",id,textDraft);
+            if(new T022AdapterDraft(root).Read().Projects[id].GetProperty("profile").GetString()!="text")
+                throw new Exception("alpha7 encrypted text profile reopen");
+            textPayload["base_branch"]=JsonSerializer.SerializeToElement("main");
+            bool invalidText=false;
+            try{T022DraftProject(JsonSerializer.SerializeToElement(textPayload),id,3,JsonSerializer.SerializeToElement(Array.Empty<object>()));}
+            catch(InvalidDataException){invalidText=true;}
+            if(!invalidText)throw new Exception("alpha7 text draft accepted git fields");
             var caps=T022Capabilities();
             foreach(var action in new[]{"plan.request","plan.approve_start","queue.retry","queue.stop","candidate.merge_approve"})
                 if(caps[action])throw new Exception("T022 unsafe capability");
